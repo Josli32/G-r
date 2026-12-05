@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Köksstäd</title>
+<meta name="theme-color" content="#1a1f24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Köksstäd">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top"><div class="tin">
+  <div class="brand"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="18" rx="2.5"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14.5 9.5H17M14.5 15.5H17"/></svg>Köksstäd</div>
+  <div class="who" id="who" hidden><span>Inloggad:</span><b id="whoName"></b><button type="button" id="logout">Logga ut</button></div>
+  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
+</div></header>
+<p id="status" class="status" role="status">Hämtar…</p>
+
+<main id="v-login" class="wrap narrow" hidden>
+  <h1>Logga in</h1>
+  <p class="sub">Skriv din fyrsiffriga kod.</p>
+  <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <p class="perr" id="perr" role="alert"></p>
+  <div class="pad" id="pad">
+    <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+    <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+    <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+    <button type="button" class="fn" data-k="clear">Rensa</button><button type="button" data-k="0">0</button>
+    <button type="button" class="fn" data-k="del" aria-label="Radera siffra"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-5 6M12 9l5 6"/></svg></button>
+  </div>
+  <p class="sub center">Glömt koden? Fråga din chef.</p>
+</main>
+
+<main id="v-setup" class="wrap narrow" hidden>
+  <h1>Välkommen till Köksstäd</h1>
+  <p class="sub">Appen är ny. Skapa ditt eget konto först – du blir admin och kan sedan lägga upp personalen och rutinerna.</p>
+  <form id="setupForm" class="fm card">
+    <label>Ditt namn<input id="suName" required maxlength="40" autocomplete="name"></label>
+    <label>Din kod, 4 siffror<input id="suCode" required inputmode="numeric" maxlength="4" autocomplete="off" placeholder="T.ex. 4821"></label>
+    <p id="suErr" class="err" role="alert" hidden></p>
+    <div class="frow"><button class="btn pri">Skapa och logga in</button></div>
+  </form>
+</main>
+
+<main id="v-idag" class="wrap" hidden>
+  <div id="msg" class="msg" hidden>
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l6 4V6L7 10H4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></svg>
+    <div><p id="msgText"></p><small id="msgAt"></small></div>
+  </div>
+  <h1 id="iTitle">Idag</h1>
+  <p id="iSub" class="sub"></p>
+  <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
+  <ul id="todo" class="list"></ul>
+  <h2 id="dnH" hidden>Klart idag</h2>
+  <ul id="doneList" class="list" hidden></ul>
+  <h2 id="upH" hidden>Kommande 7 dagar</h2>
+  <ul id="up" class="list" hidden></ul>
+</main>
+
+<main id="v-rutiner" class="wrap" hidden>
+  <h1>Alla rutiner</h1>
+  <p class="sub">Tryck på en rutin för att se hur den ska göras.</p>
+  <div id="ref" class="refs"></div>
+</main>
+
+<main id="v-admin" class="wrap wide" hidden>
+  <h1 id="adTitle">Admin</h1>
+  <p class="sub">Ändringar här syns direkt i allas telefoner.</p>
+  <div id="figs" class="figs"></div>
+  <div class="cols">
+    <div>
+      <div class="rowh"><h2>Rutiner</h2><button id="newBtn" class="btn pri" type="button">Ny rutin</button></div>
+      <table class="stack"><thead><tr><th>Rutin</th><th>När</th><th>Senast</th><th class="num">Utfört 30 d</th><th></th></tr></thead><tbody id="tbody"></tbody></table>
+      <div class="rowh"><h2>Personal</h2><button id="newStaff" class="btn pri" type="button">Ny person</button></div>
+      <p class="note">Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.</p>
+      <table class="stack"><thead><tr><th>Namn</th><th>Roll</th><th class="num">Avbockat 30 d</th><th></th></tr></thead><tbody id="sbody"></tbody></table>
+    </div>
+    <aside>
+      <h2>Meddelande till alla</h2>
+      <form id="msgForm">
+        <textarea id="msgIn" rows="4" maxlength="500" placeholder="Visas överst i allas lista tills du tar bort det."></textarea>
+        <div class="frow"><button class="btn pri">Publicera</button><button type="button" id="msgClear" class="btn">Ta bort</button></div>
+      </form>
+      <div class="rowh"><h2>Senast avbockat</h2><a class="btn" href="/api/export.csv" download>Ladda ner historik</a></div>
+      <p class="note">Hela historiken som en fil för Excel – bra underlag för egenkontrollen.</p>
+      <ol id="log" class="list log"></ol>
+    </aside>
+  </div>
+</main>
+
+<dialog id="dlg" aria-labelledby="fTitle">
+  <form id="f" class="fm">
+    <h2 id="fTitle">Ny rutin</h2>
+    <label>Namn<input id="fName" required maxlength="80" placeholder="T.ex. Rengör fettfilter i köksfläkten"></label>
+    <label>Zon<input id="fZone" list="zoneList" maxlength="40" placeholder="T.ex. Kyl &amp; frys"></label>
+    <datalist id="zoneList"></datalist>
+    <label>Hur ofta<select id="fFreq"><option value="daily">Varje dag</option><option value="weekly">Vissa veckodagar</option><option value="monthly">En gång i månaden</option><option value="once">En gång (datum)</option></select></label>
+    <fieldset id="fDaysW"><legend>Veckodagar</legend><div id="fDays" class="days"></div></fieldset>
+    <label id="fMdW">Dag i månaden<input id="fMd" type="number" min="1" max="31" value="1" inputmode="numeric"></label>
+    <label id="fDateW">Datum<input id="fDate" type="date"></label>
+    <label>Så gör du<textarea id="fHow" rows="4" maxlength="2000" placeholder="Steg för steg, så alla gör likadant."></textarea></label>
+    <label>Medel och utrustning<input id="fGear" maxlength="200" placeholder="T.ex. Avfettning, skurborste"></label>
+    <label class="chk"><input id="fAct" type="checkbox" checked> Aktiv – visas i listan</label>
+    <p id="fErr" class="err" role="alert" hidden></p>
+    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="fCancel">Avbryt</button><button type="button" class="btn danger" id="fDel">Radera</button></div>
+  </form>
+</dialog>
+<dialog id="sdlg" aria-labelledby="sTitle">
+  <form id="sf" class="fm">
+    <h2 id="sTitle">Ny person</h2>
+    <label>Namn<input id="sName" required maxlength="40" autocomplete="off" placeholder="T.ex. Anna Svensson"></label>
+    <label><span id="sPinL">Kod, 4 siffror</span>
+      <span class="frow"><input id="sPin" inputmode="numeric" maxlength="4" autocomplete="off" class="code"><button type="button" class="btn" id="sRand">Slumpa</button></span></label>
+    <label>Roll<select id="sRole"><option value="staff">Personal – bockar av rutiner</option><option value="admin">Admin – kan även ändra rutiner och personal</option></select></label>
+    <p id="sErr" class="err" role="alert" hidden></p>
+    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="sCancel">Avbryt</button><button type="button" class="btn danger" id="sDel">Ta bort</button></div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

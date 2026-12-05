@@ -1,0 +1,374 @@
+'use strict';
+(() => {
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DS = ['sön', 'mån', 'tis', 'ons', 'tor', 'fre', 'lör'], DL = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
+const MS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+const ML = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
+const ZONES = ['Kyl & frys', 'Spis & ugn', 'Diskrum', 'Golv & avlopp', 'Ventilation', 'Förråd', 'Allmänt'];
+const p2 = (n) => String(n).padStart(2, '0'), cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const parseD = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+const sod = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const dim = (y, m) => new Date(y, m + 1, 0).getDate();
+const today = () => sod(new Date());
+const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const fmt = (d) => `${DS[d.getDay()]} ${d.getDate()} ${MS[d.getMonth()]}`;
+const ordn = (n) => { const a = n % 10, b = n % 100; return n + ((a === 1 || a === 2) && b !== 11 && b !== 12 ? ':a' : ':e'); };
+const rel = (d) => { const t = today(), x = sod(d); return +x === +t ? 'idag ' + hm(d) : +x === +addD(t, -1) ? 'igår ' + hm(d) : fmt(d); };
+const sv = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'sv');
+const CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const VIEWS = ['login', 'setup', 'idag', 'rutiner', 'admin'];
+
+let tasks = [], done = {}, staff = [], board = null, me = null, setupMode = false, ready = false;
+let editing = null, editingS = null, pin = '', pinBusy = false, delArmed = false;
+const fresh = new Set(), busy = new Set(), openSet = new Set();
+const isAdmin = () => me?.role === 'admin';
+const nameOf = (e) => staff.find((s) => s.id === e?.sid)?.name || e?.by || '';
+
+// ---------- Server ----------
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+async function api(method, url, body) {
+  let r;
+  try {
+    r = await fetch(url, { method, credentials: 'same-origin', cache: 'no-store',
+      headers: body !== undefined ? { 'Content-Type': 'application/json', 'X-KS': '1' } : { 'X-KS': '1' },
+      body: body !== undefined ? JSON.stringify(body) : undefined });
+  } catch { throw new ApiError(0, 'Ingen kontakt med servern. Kontrollera nätet.'); }
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok) {
+    if (r.status === 401 && me && !url.startsWith('/api/login')) signedOut('Du har loggats ut. Logga in med din kod igen.');
+    throw new ApiError(r.status, j.error || 'Något gick fel.');
+  }
+  return j;
+}
+const setStatus = (t) => { $('#status').hidden = !t; $('#status').textContent = t || ''; };
+
+let loading = false, again = false;
+async function load() {
+  if (!me) return;
+  if (loading) { again = true; return; }
+  loading = true;
+  try {
+    const s = await api('GET', '/api/state');
+    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null;
+    setStatus(''); render(); route();
+  } catch (e) { if (e.status !== 401) setStatus(e.message); }
+  finally { loading = false; if (again) { again = false; load(); } }
+}
+let es = null;
+function listen() {
+  if (es || !window.EventSource) return;
+  es = new EventSource('/api/events');
+  es.addEventListener('change', () => load());
+  es.onopen = () => { if ($('#status').textContent.startsWith('Ingen kontakt')) setStatus(''); };
+  es.onerror = () => { if (es && es.readyState !== 1) setStatus('Ingen kontakt med servern – försöker igen…'); };
+}
+function unlisten() { if (es) { es.close(); es = null; } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) load(); });
+setInterval(() => { if (!document.hidden && me) load(); }, 60000);
+
+function signedOut(msg) {
+  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; pin = '';
+  for (const d of [$('#dlg'), $('#sdlg')]) if (d.open) d.close();
+  render(); route(); if (msg) toast(msg);
+}
+async function act(method, url, body, okMsg) {
+  try { const r = await api(method, url, body); if (okMsg) toast(okMsg); return r; }
+  catch (e) { if (e.status !== 401) toast(e.message); return null; }
+  finally { load(); }
+}
+
+// ---------- Schema ----------
+const created = (t) => t.created ? sod(new Date(t.created)) : null;
+function occursOn(t, d) {
+  switch (t.freq) {
+    case 'daily': return true;
+    case 'weekly': return Array.isArray(t.days) && t.days.includes(d.getDay());
+    case 'monthly': return d.getDate() === Math.min(+t.monthday || 1, dim(d.getFullYear(), d.getMonth()));
+    case 'once': return t.date === ymd(d);
+  }
+  return false;
+}
+function prevOcc(t, d) {
+  if (t.freq === 'once') { if (!t.date) return null; const x = parseD(t.date); return x <= d ? x : null; }
+  for (let i = 0; i < 62; i++) { const x = addD(d, -i); if (occursOn(t, x)) return x; }
+  return null;
+}
+function nextOcc(t, d) {
+  if (t.freq === 'once') { if (!t.date) return null; const x = parseD(t.date); return x >= d ? x : null; }
+  for (let i = 0; i < 62; i++) { const x = addD(d, i); if (occursOn(t, x)) return x; }
+  return null;
+}
+const hist = (id) => Array.isArray(done[id]) ? done[id] : [];
+const lastE = (id) => { const h = hist(id); return h[h.length - 1] || null; };
+function status(t, now) {
+  const due = prevOcc(t, now), c = created(t);
+  if (!due || (c && due < c)) return { s: 'upcoming' };
+  const e = lastE(t.id), l = e ? new Date(e.at) : null;
+  if (l && l >= due) return { s: 'done', due, l, e };
+  return { s: +due === +now ? 'today' : 'late', due };
+}
+function rate(t) {
+  let n = 0, k = 0; const now = today(), c = created(t), h = hist(t.id).map((e) => new Date(e.at));
+  for (let i = 30; i >= 1; i--) {
+    const d = addD(now, -i); if ((c && d < c) || !occursOn(t, d)) continue;
+    const nx = nextOcc(t, addD(d, 1)), end = nx && nx <= now ? nx : addD(now, 1);
+    n++; if (h.some((x) => x >= d && x < end)) k++;
+  }
+  return { n, k };
+}
+function when(t) {
+  switch (t.freq) {
+    case 'daily': return 'Varje dag';
+    case 'weekly': { const d = (Array.isArray(t.days) ? t.days : []).slice().sort((a, b) => (a + 6) % 7 - (b + 6) % 7);
+      return d.length === 7 ? 'Varje dag' : d.length ? 'Varje ' + d.map((i) => DS[i]).join(', ') : 'Ingen dag vald'; }
+    case 'monthly': return `Den ${ordn(+t.monthday || 1)} varje månad`;
+    case 'once': return t.date ? 'En gång, ' + fmt(parseD(t.date)) : 'En gång';
+  }
+  return '';
+}
+const active = () => tasks.filter((t) => t.active !== false);
+const isDaily = (t) => t.freq === 'daily' || (t.freq === 'weekly' && t.days?.length === 7);
+
+// ---------- Rendering ----------
+const body = (t) => (t.how ? `<p class="how">${esc(t.how)}</p>` : '<p class="how">Ingen instruktion ännu.</p>') + (t.gear ? `<p class="gear">Medel: ${esc(t.gear)}</p>` : '');
+const det = (key, sum, t) => `<details data-o="${esc(key)}"${openSet.has(key) ? ' open' : ''}><summary>${sum}</summary>${body(t)}</details>`;
+function row({ t, s, due, l, e }) {
+  const d = s === 'done', mayUndo = d && (e?.sid === me?.id || isAdmin());
+  const meta = s === 'late' ? `<span class="fl">Försenad – skulle gjorts ${fmt(due)}</span> · ${esc(t.zone || 'Övrigt')}`
+    : d ? `Klar ${hm(l)}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}` : `${esc(t.zone || 'Övrigt')} · ${esc(when(t))}`;
+  return `<li class="it ${s}${fresh.has(t.id) ? ' new' : ''}"><button class="ck" type="button" data-${d ? 'undo' : 'done'}="${esc(t.id)}" aria-label="${d ? 'Ångra' : 'Bocka av'}: ${esc(t.title)}"${d && !mayUndo ? ' disabled' : ''}><i>${CHECK}</i></button>${det(t.id, `<b>${esc(t.title)}</b><small>${meta}</small>`, t)}</li>`;
+}
+function renderIdag() {
+  const now = today(), rows = active().map((t) => ({ t, ...status(t, now) })), o = (a, b) => sv(a.t.zone, b.t.zone) || sv(a.t.title, b.t.title);
+  const late = rows.filter((r) => r.s === 'late').sort(o), td = rows.filter((r) => r.s === 'today').sort(o);
+  const dn = rows.filter((r) => r.s === 'done' && +sod(r.l) === +now).sort((a, b) => b.l - a.l);
+  const left = late.length + td.length, tot = left + dn.length;
+  $('#iTitle').textContent = !tot ? 'Inget att göra idag' : left ? `${left} kvar idag` : 'Allt klart idag';
+  $('#iSub').textContent = `${cap(DL[now.getDay()])} ${now.getDate()} ${ML[now.getMonth()]}` + (tot ? ` · ${dn.length} av ${tot} klara` : '')
+    + (late.length ? ` · ${late.length} ${late.length === 1 ? 'försenad' : 'försenade'}` : '');
+  $('#progBar').style.width = tot ? (dn.length / tot * 100) + '%' : '0';
+  $('#todo').innerHTML = [...late, ...td].map(row).join('')
+    || `<li class="empty">${!tasks.length ? 'Inga rutiner är upplagda än.' : tot ? 'Allt är avbockat för idag.' : 'Inga rutiner idag.'}</li>`;
+  $('#dnH').hidden = $('#doneList').hidden = !dn.length; $('#doneList').innerHTML = dn.map(row).join('');
+  let up = '';
+  for (let i = 1; i <= 7; i++) {
+    const d = addD(now, i), it = active().filter((t) => !isDaily(t) && occursOn(t, d)).sort((a, b) => sv(a.title, b.title));
+    if (it.length) up += `<li class="dh">${i === 1 ? 'Imorgon, ' + DL[d.getDay()] : cap(DL[d.getDay()])} ${d.getDate()} ${MS[d.getMonth()]}</li>`
+      + it.map((t) => `<li class="ro"><b>${esc(t.title)}</b><small>${esc(t.zone || 'Övrigt')}</small></li>`).join('');
+  }
+  $('#upH').hidden = $('#up').hidden = !up; $('#up').innerHTML = up;
+  const m = board?.text ? String(board.text) : '';
+  $('#msg').hidden = !m; $('#msgText').textContent = m;
+  $('#msgAt').textContent = m && board.at ? `${board.by ? 'Från ' + board.by + ' · ' : ''}${rel(new Date(board.at))}` : '';
+}
+function renderRutiner() {
+  const zones = [...new Set(active().map((t) => t.zone || 'Övrigt'))].sort(sv);
+  $('#ref').innerHTML = zones.map((z) => {
+    const ts = active().filter((t) => (t.zone || 'Övrigt') === z).sort((a, b) => sv(a.title, b.title));
+    return `<div class="zh"><h2>${esc(z)}</h2><span>${ts.length} st</span></div><ul class="list">${ts.map((t) => {
+      const e = lastE(t.id);
+      return `<li class="it ref">${det('r' + t.id, `<b>${esc(t.title)}</b><small>${esc(when(t))} · Senast: ${e ? esc(rel(new Date(e.at))) + (nameOf(e) ? ' · ' + esc(nameOf(e)) : '') : 'aldrig'}</small>`, t)}</li>`;
+    }).join('')}</ul>`;
+  }).join('') || '<ul class="list"><li class="empty">Inga rutiner är upplagda än.</li></ul>';
+}
+function renderAdmin() {
+  if (!isAdmin()) return;
+  const now = today(), rows = active().map((t) => ({ t, ...status(t, now) }));
+  const left = rows.filter((r) => r.s === 'today' || r.s === 'late').length, late = rows.filter((r) => r.s === 'late').length;
+  const dn = rows.filter((r) => r.s === 'done' && +sod(r.l) === +now).length;
+  let N = 0, K = 0; const rt = {};
+  for (const t of active()) { const r = rate(t); rt[t.id] = r; N += r.n; K += r.k; }
+  $('#adTitle').textContent = staff.length < 2 ? 'Lägg upp personalen' : !tasks.length ? 'Lägg till din första rutin'
+    : late ? `${late} ${late === 1 ? 'försenad' : 'försenade'}, ${left} kvar idag` : left ? `${left} ${left === 1 ? 'rutin' : 'rutiner'} kvar idag` : 'Allt klart idag';
+  $('#figs').innerHTML = [[left, 'kvar idag'], [late, late === 1 ? 'försenad' : 'försenade', 'late'], [dn, 'klara idag'],
+    [N ? Math.round(K / N * 100) + ' %' : '–', N ? `utfört senaste 30 d (${K} av ${N})` : 'utfört senaste 30 d']]
+    .map(([v, l, c]) => `<div class="fg ${c && v ? c : ''}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  $('#tbody').innerHTML = tasks.slice().sort((a, b) => sv(a.zone, b.zone) || sv(a.title, b.title)).map((t) => {
+    const e = lastE(t.id), r = rt[t.id] || rate(t), off = t.active === false;
+    return `<tr class="${off ? 'off' : ''}"><td><b>${esc(t.title)}</b><small>${esc(t.zone || 'Övrigt')}</small></td><td>${esc(when(t))}${off ? '<small>Pausad</small>' : ''}</td>`
+      + `<td class="nw">${e ? esc(rel(new Date(e.at))) + (nameOf(e) ? `<small>${esc(nameOf(e))}</small>` : '') : 'Aldrig'}</td>`
+      + `<td class="num">${r.n ? Math.round(r.k / r.n * 100) + ' %' : '–'}${r.n ? `<small>${r.k} av ${r.n}</small>` : ''}</td>`
+      + `<td class="acts"><button class="btn" type="button" data-edit="${esc(t.id)}">Ändra</button><button class="btn" type="button" data-toggle="${esc(t.id)}">${off ? 'Aktivera' : 'Pausa'}</button></td></tr>`;
+  }).join('') || '<tr><td colspan="5">Inga rutiner ännu – tryck Ny rutin.</td></tr>';
+  const since = addD(now, -30), cnt = {};
+  for (const id in done) for (const e of hist(id)) if (e.sid && new Date(e.at) >= since) cnt[e.sid] = (cnt[e.sid] || 0) + 1;
+  $('#sbody').innerHTML = staff.slice().sort((a, b) => sv(a.name, b.name)).map((s) => `<tr><td><b>${esc(s.name)}</b>${me?.id === s.id ? '<small>Du</small>' : ''}</td><td>${s.role === 'admin' ? 'Admin' : 'Personal'}</td><td class="num">${cnt[s.id] || 0}</td><td class="acts"><button class="btn" type="button" data-staff="${esc(s.id)}">Ändra</button></td></tr>`).join('');
+  const log = tasks.flatMap((t) => hist(t.id).map((e) => ({ t, e, d: new Date(e.at) }))).sort((a, b) => b.d - a.d).slice(0, 20);
+  $('#log').innerHTML = log.map(({ t, e, d }) => `<li><time>${esc(rel(d))}</time><span>${esc(t.title)}</span><b>${esc(nameOf(e))}</b></li>`).join('') || '<li class="empty">Inget avbockat ännu.</li>';
+  $('#zoneList').innerHTML = [...new Set([...ZONES, ...tasks.map((t) => t.zone).filter(Boolean)])].map((z) => `<option value="${esc(z)}">`).join('');
+  if (document.activeElement !== $('#msgIn') && !$('#msgIn').dataset.dirty) $('#msgIn').value = board?.text || '';
+}
+function render() {
+  if (me) { renderIdag(); renderRutiner(); renderAdmin(); }
+  $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#nav').hidden = !me;
+}
+function route() {
+  if (!ready) { for (const k of VIEWS) $('#v-' + k).hidden = true; return; }
+  let v = location.hash.slice(1);
+  if (!['idag', 'rutiner', 'admin'].includes(v)) v = 'idag';
+  if (!me) v = setupMode ? 'setup' : 'login';
+  else if (v === 'admin' && !isAdmin()) v = 'idag';
+  for (const k of VIEWS) $('#v-' + k).hidden = k !== v;
+  for (const a of $('#nav').children) a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+}
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+
+let tT;
+function toast(msg, act, fn, ms) {
+  const el = $('#toast'); el.replaceChildren();
+  const s = document.createElement('span'); s.textContent = msg; el.append(s);
+  if (fn) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = act; b.onclick = () => { el.classList.remove('on'); fn(); }; el.append(b); }
+  el.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => el.classList.remove('on'), ms || (fn ? 7000 : 3500));
+}
+
+// ---------- Inloggning ----------
+function drawDots() { [...$('#dots').children].forEach((d, i) => d.classList.toggle('on', i < pin.length)); }
+function press(k) {
+  if (pinBusy) return;
+  if (k === 'clear') pin = ''; else if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
+  $('#perr').textContent = ''; drawDots();
+  if (pin.length === 4) submitPin();
+}
+async function submitPin() {
+  pinBusy = true; $('#dots').classList.add('busy');
+  try {
+    const r = await api('POST', '/api/login', { code: pin });
+    me = r.me; setupMode = false;
+    if (location.hash !== '#idag') history.replaceState(null, '', '#idag');
+    await load(); listen(); toast('Inloggad som ' + me.name);
+  } catch (e) {
+    const d = $('#dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad');
+    $('#perr').textContent = e.message;
+  } finally { pin = ''; drawDots(); pinBusy = false; $('#dots').classList.remove('busy'); }
+}
+$('#pad').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b) press(b.dataset.k); });
+document.addEventListener('keydown', (e) => {
+  if ($('#v-login').hidden || e.target.closest('input,textarea,select,dialog')) return;
+  if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del');
+});
+$('#setupForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('POST', '/api/setup', { name: $('#suName').value, code: $('#suCode').value.trim() });
+    me = r.me; setupMode = false; await load(); listen();
+    location.hash = '#admin'; toast('Klart! Lägg nu upp personalen.');
+  } catch (err) { $('#suErr').textContent = err.message; $('#suErr').hidden = false; }
+});
+$('#logout').onclick = async () => { try { await api('POST', '/api/logout'); } catch {} signedOut('Du är utloggad'); };
+
+// ---------- Avbockning ----------
+async function markDone(id) {
+  if (busy.has(id) || !me) return;
+  busy.add(id); fresh.add(id); setTimeout(() => fresh.delete(id), 1200);
+  (done[id] || (done[id] = [])).push({ at: new Date().toISOString(), sid: me.id, by: me.name }); render();
+  await act('POST', `/api/tasks/${encodeURIComponent(id)}/done`);
+  busy.delete(id);
+}
+async function undo(id) {
+  if (busy.has(id) || !me) return;
+  busy.add(id); hist(id).pop(); render();
+  await act('POST', `/api/tasks/${encodeURIComponent(id)}/undo`);
+  busy.delete(id);
+}
+
+// ---------- Rutiner (admin) ----------
+const dlg = $('#dlg'), sdlg = $('#sdlg');
+const show = (d) => d.showModal ? d.showModal() : d.setAttribute('open', '');
+const hide = (d) => d.close ? d.close() : d.removeAttribute('open');
+$('#fDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map((i) => `<label><input type="checkbox" value="${i}"><span>${cap(DS[i])}</span></label>`).join('');
+function freqUI() { const f = $('#fFreq').value; $('#fDaysW').hidden = f !== 'weekly'; $('#fMdW').hidden = f !== 'monthly'; $('#fDateW').hidden = f !== 'once'; }
+$('#fFreq').addEventListener('change', freqUI);
+function openForm(id) {
+  const t = id ? tasks.find((x) => x.id === id) : null; editing = t ? t.id : null;
+  $('#fTitle').textContent = t ? 'Ändra rutin' : 'Ny rutin'; $('#fName').value = t?.title || ''; $('#fZone').value = t?.zone || '';
+  $('#fFreq').value = t?.freq || 'weekly'; const ds = t?.days || [new Date().getDay()];
+  for (const c of $('#fDays').querySelectorAll('input')) c.checked = ds.includes(+c.value);
+  $('#fMd').value = t?.monthday || 1; $('#fDate').value = t?.date || ymd(today()); $('#fHow').value = t?.how || ''; $('#fGear').value = t?.gear || '';
+  $('#fAct').checked = t ? t.active !== false : true; $('#fErr').hidden = true; $('#fDel').hidden = !t; freqUI(); show(dlg); $('#fName').focus();
+}
+$('#fCancel').onclick = () => hide(dlg);
+$('#newBtn').onclick = () => openForm(null);
+$('#f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const data = { title: $('#fName').value, zone: $('#fZone').value, freq: $('#fFreq').value,
+    days: [...$('#fDays').querySelectorAll('input:checked')].map((c) => +c.value), monthday: $('#fMd').value, date: $('#fDate').value,
+    how: $('#fHow').value, gear: $('#fGear').value, active: $('#fAct').checked };
+  try {
+    await api(editing ? 'PUT' : 'POST', editing ? `/api/tasks/${encodeURIComponent(editing)}` : '/api/tasks', data);
+    hide(dlg); toast(editing ? 'Rutinen är uppdaterad' : 'Rutinen är tillagd'); load();
+  } catch (err) { if (err.status !== 401) { $('#fErr').textContent = err.message; $('#fErr').hidden = false; } }
+});
+$('#fDel').onclick = async () => {
+  const id = editing, t = tasks.find((x) => x.id === id); if (!t) return; hide(dlg);
+  if (await act('DELETE', `/api/tasks/${encodeURIComponent(id)}`))
+    toast(`”${t.title}” raderades`, 'Ångra', () => act('POST', `/api/tasks/${encodeURIComponent(id)}/restore`, undefined, 'Rutinen är återställd'));
+};
+
+// ---------- Personal (admin) ----------
+function openStaff(id) {
+  const s = id ? staff.find((x) => x.id === id) : null; editingS = s ? s.id : null; delArmed = false;
+  $('#sTitle').textContent = s ? 'Ändra person' : 'Ny person'; $('#sName').value = s?.name || ''; $('#sPin').value = '';
+  $('#sPinL').textContent = s ? 'Ny kod, 4 siffror (lämna tomt för att behålla)' : 'Kod, 4 siffror';
+  $('#sRole').value = s?.role || 'staff'; $('#sErr').hidden = true; $('#sDel').hidden = !s; $('#sDel').textContent = 'Ta bort';
+  show(sdlg); $('#sName').focus();
+  if (!s) randomCode();
+}
+async function randomCode() { try { $('#sPin').value = (await api('GET', '/api/staff/new-code')).code; } catch (e) { if (e.status !== 401) toast(e.message); } }
+$('#sRand').onclick = randomCode;
+$('#sCancel').onclick = () => hide(sdlg);
+$('#newStaff').onclick = () => openStaff(null);
+$('#sf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('#sName').value.trim(), code = $('#sPin').value.trim(), data = { name, role: $('#sRole').value };
+  if (code || !editingS) data.code = code;
+  try {
+    await api(editingS ? 'PUT' : 'POST', editingS ? `/api/staff/${encodeURIComponent(editingS)}` : '/api/staff', data);
+    hide(sdlg); load();
+    toast(code ? `Sparat. ${name} loggar in med koden ${code}.` : 'Sparat.', undefined, undefined, code ? 15000 : 3500);
+  } catch (err) { if (err.status !== 401) { $('#sErr').textContent = err.message; $('#sErr').hidden = false; } }
+});
+$('#sDel').onclick = async () => {
+  const s = staff.find((x) => x.id === editingS); if (!s) return;
+  if (!delArmed) { delArmed = true; $('#sDel').textContent = 'Tryck igen för att ta bort'; return; }
+  try { await api('DELETE', `/api/staff/${encodeURIComponent(s.id)}`); hide(sdlg); toast(`${s.name} är borttagen`); load(); }
+  catch (err) { if (err.status !== 401) { $('#sErr').textContent = err.message; $('#sErr').hidden = false; } }
+};
+
+// ---------- Meddelande (admin) ----------
+$('#msgIn').addEventListener('input', (e) => { e.target.dataset.dirty = '1'; });
+$('#msgForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); const text = $('#msgIn').value.trim();
+  if (await act('PUT', '/api/board', { text }, text ? 'Meddelandet visas nu för alla' : 'Meddelandet är borttaget')) delete $('#msgIn').dataset.dirty;
+});
+$('#msgClear').onclick = async () => {
+  $('#msgIn').value = '';
+  if (await act('PUT', '/api/board', { text: '' }, 'Meddelandet är borttaget')) delete $('#msgIn').dataset.dirty;
+};
+
+// ---------- Gemensamma händelser ----------
+document.addEventListener('toggle', (e) => { const k = e.target.dataset?.o; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff]'); if (!b) return;
+  const d = b.dataset;
+  if (d.done) markDone(d.done); else if (d.undo) undo(d.undo); else if (d.edit) openForm(d.edit); else if (d.staff) openStaff(d.staff);
+  else { const t = tasks.find((x) => x.id === d.toggle); if (t) act('PUT', `/api/tasks/${encodeURIComponent(t.id)}`, { active: t.active === false }, t.active === false ? 'Rutinen är aktiv igen' : 'Rutinen är pausad'); }
+});
+new MutationObserver(() => {
+  for (const c of document.querySelectorAll('.stack td:not([data-l])')) {
+    let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan;
+    c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+  }
+}).observe(document.body, { childList: true, subtree: true });
+let dayKey = ymd(today());
+setInterval(() => { const k = ymd(today()); if (k !== dayKey) { dayKey = k; render(); } }, 60000);
+
+(async function boot() {
+  try { const r = await api('GET', '/api/me'); me = r.me; setupMode = r.setup; setStatus(''); }
+  catch (e) { setStatus(e.message); }
+  ready = true;
+  if (me) { await load(); listen(); } else { render(); route(); }
+})();
+})();

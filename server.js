@@ -1,0 +1,343 @@
+'use strict';
+// Köksstäd – fristående server. Inga beroenden: kräver bara Node.js 20 eller senare.
+// Data sparas i DATA_DIR/db.json (med dagliga säkerhetskopior i DATA_DIR/backups).
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const PORT = Number(process.env.PORT) || 3000;
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 180;
+const HISTORY_CAP = 400;          // max sparade avbockningar per rutin
+const STATE_HISTORY_DAYS = 40;    // hur långt bak appen hämtar historik (CSV-exporten tar allt)
+const BACKUP_DAYS = 30;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const KEY_FILE = path.join(DATA_DIR, 'secret.key');
+
+// ---------- Hemlig nyckel för kodhashning ----------
+let SECRET = process.env.SECRET || '';
+if (!SECRET) {
+  try { SECRET = fs.readFileSync(KEY_FILE, 'utf8').trim(); }
+  catch { SECRET = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(KEY_FILE, SECRET, { mode: 0o600 }); }
+}
+const codeHash = (code) => crypto.createHmac('sha256', SECRET).update('code:' + code).digest('hex');
+const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const newId = () => crypto.randomBytes(6).toString('base64url');
+
+// ---------- Databas (en JSON-fil) ----------
+const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, board: { text: '', at: null, by: '' }, sessions: {} });
+let db;
+try { db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
+catch (e) {
+  if (e.code !== 'ENOENT') { console.error(`Kunde inte läsa ${DB_FILE}: ${e.message}. Startar inte, så att inget skrivs över.`); process.exit(1); }
+  db = emptyDb();
+}
+
+const localDay = (d) => d.toLocaleDateString('sv-SE'); // ÅÅÅÅ-MM-DD i serverns tidszon (TZ)
+let rev = 0;
+
+function persist() {
+  const now = Date.now();
+  for (const [k, s] of Object.entries(db.sessions)) if (s.exp < now) delete db.sessions[k];
+  const purgeBefore = now - 14 * 864e5;
+  db.tasks = db.tasks.filter((t) => !t.deletedAt || Date.parse(t.deletedAt) > purgeBefore);
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, DB_FILE);
+  backup();
+}
+function commit() { persist(); rev++; broadcast(); }
+
+function backup() {
+  const dir = path.join(DATA_DIR, 'backups');
+  const file = path.join(dir, `db-${localDay(new Date())}.json`);
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(DB_FILE, file);
+  const all = fs.readdirSync(dir).filter((n) => /^db-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort();
+  for (const n of all.slice(0, -BACKUP_DAYS)) fs.unlinkSync(path.join(dir, n));
+}
+
+// ---------- Live-uppdateringar (Server-Sent Events) ----------
+const clients = new Set();
+function broadcast() { for (const c of clients) c.write(`event: change\ndata: ${rev}\n\n`); }
+setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 25000).unref();
+
+// ---------- Hjälpare ----------
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const str = (v, max) => String(v ?? '').trim().slice(0, max);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+async function readJson(req) {
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > 100_000) throw new HttpError(413, 'För stor förfrågan.'); chunks.push(c); }
+  if (!chunks.length) return {};
+  try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8')); return v && typeof v === 'object' ? v : {}; }
+  catch { throw new HttpError(400, 'Ogiltig förfrågan.'); }
+}
+const parseCookies = (h) => Object.fromEntries((h || '').split(';').map((s) => s.trim()).filter(Boolean)
+  .map((s) => { const i = s.indexOf('='); return [s.slice(0, i), decodeURIComponent(s.slice(i + 1))]; }));
+const isHttps = (req) => req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+
+function setSessionCookie(req, res, token, maxAgeSec) {
+  const secure = process.env.COOKIE_SECURE === '1' || (process.env.COOKIE_SECURE !== '0' && isHttps(req));
+  res.setHeader('Set-Cookie', `ks_sess=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`);
+}
+function startSession(req, res, sid) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.sessions[tokenHash(token)] = { sid, exp: Date.now() + SESSION_DAYS * 864e5 };
+  setSessionCookie(req, res, token, SESSION_DAYS * 86400);
+}
+function currentUser(req) {
+  const t = parseCookies(req.headers.cookie).ks_sess;
+  if (!t) return null;
+  const key = tokenHash(t), s = db.sessions[key];
+  if (!s || s.exp < Date.now()) return null;
+  const user = db.staff.find((u) => u.id === s.sid);
+  if (!user) return null;
+  if (s.exp - Date.now() < (SESSION_DAYS / 2) * 864e5) { s.exp = Date.now() + SESSION_DAYS * 864e5; persist(); } // förläng aktiva sessioner
+  return { user, key };
+}
+function dropSessions(sid, exceptKey) {
+  for (const [k, s] of Object.entries(db.sessions)) if (s.sid === sid && k !== exceptKey) delete db.sessions[k];
+}
+const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role });
+
+// ---------- Skydd mot gissning av koder ----------
+const ipFails = new Map(); let globalFails = [];
+const IP_WINDOW = 15 * 60e3, IP_MAX = 10, GLOBAL_WINDOW = 60 * 60e3, GLOBAL_MAX = 200;
+function loginBlocked(ip) {
+  const now = Date.now();
+  globalFails = globalFails.filter((t) => now - t < GLOBAL_WINDOW);
+  if (globalFails.length >= GLOBAL_MAX) return 'Inloggningen är tillfälligt spärrad efter för många felaktiga försök. Försök igen om en stund.';
+  const f = (ipFails.get(ip) || []).filter((t) => now - t < IP_WINDOW);
+  if (f.length) ipFails.set(ip, f); else ipFails.delete(ip);
+  if (f.length >= IP_MAX) return 'För många felaktiga försök. Vänta 15 minuter och försök igen.';
+  return null;
+}
+function loginFailed(ip) { const now = Date.now(); globalFails.push(now); ipFails.set(ip, [...(ipFails.get(ip) || []), now]); }
+setInterval(() => { const now = Date.now(); for (const [ip, f] of ipFails) if (f.every((t) => now - t >= IP_WINDOW)) ipFails.delete(ip); }, 10 * 60e3).unref();
+
+// ---------- Validering ----------
+const FREQS = ['daily', 'weekly', 'monthly', 'once'];
+function cleanTask(b, old) {
+  const t = { ...(old || { active: true }) };
+  if ('title' in b) t.title = str(b.title, 80);
+  if ('zone' in b) t.zone = str(b.zone, 40) || 'Övrigt';
+  if ('freq' in b) { if (!FREQS.includes(b.freq)) throw new HttpError(400, 'Ogiltig frekvens.'); t.freq = b.freq; }
+  if ('days' in b) t.days = [...new Set((Array.isArray(b.days) ? b.days : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))];
+  if ('monthday' in b) t.monthday = Math.min(31, Math.max(1, parseInt(b.monthday, 10) || 1));
+  if ('date' in b) t.date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? String(b.date) : '';
+  if ('how' in b) t.how = str(b.how, 2000);
+  if ('gear' in b) t.gear = str(b.gear, 200);
+  if ('active' in b) t.active = !!b.active;
+  t.zone = t.zone || 'Övrigt'; t.freq = t.freq || 'weekly'; t.days = t.days || []; t.monthday = t.monthday || 1; t.date = t.date || '';
+  if (!t.title) throw new HttpError(400, 'Rutinen behöver ett namn.');
+  if (t.freq === 'weekly' && !t.days.length) throw new HttpError(400, 'Välj minst en veckodag.');
+  if (t.freq === 'once' && !t.date) throw new HttpError(400, 'Välj ett datum.');
+  return t;
+}
+function checkCode(code, exceptId) {
+  if (!/^\d{4}$/.test(String(code))) throw new HttpError(400, 'Koden ska vara exakt 4 siffror.');
+  const h = codeHash(code);
+  if (db.staff.some((u) => u.codeHash === h && u.id !== exceptId)) throw new HttpError(409, 'Den koden används redan av någon annan. Välj en annan eller tryck Slumpa.');
+  return h;
+}
+function freeCode() {
+  const used = new Set(db.staff.map((u) => u.codeHash));
+  for (let i = 0; i < 500; i++) { const c = String(crypto.randomInt(0, 10000)).padStart(4, '0'); if (!/^(\d)\1{3}$/.test(c) && !used.has(codeHash(c))) return c; }
+  throw new HttpError(500, 'Hittade ingen ledig kod.');
+}
+
+function stateFor(user) {
+  const since = Date.now() - STATE_HISTORY_DAYS * 864e5;
+  const tasks = db.tasks.filter((t) => !t.deletedAt);
+  const done = {};
+  for (const t of tasks) {
+    const h = db.done[t.id] || [];
+    const recent = h.filter((e) => Date.parse(e.at) >= since);
+    if (h.length && !recent.length) recent.push(h[h.length - 1]);
+    if (recent.length) done[t.id] = recent;
+  }
+  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, board: db.board, now: new Date().toISOString() };
+}
+
+function csvExport() {
+  const titles = Object.fromEntries(db.tasks.map((t) => [t.id, t]));
+  const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const rows = [];
+  for (const [id, h] of Object.entries(db.done)) for (const e of h) {
+    const d = new Date(e.at), t = titles[id] || {};
+    rows.push([d, [localDay(d), d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }), t.title || '(raderad rutin)', t.zone || '', e.by || '']]);
+  }
+  rows.sort((a, b) => b[0] - a[0]);
+  return '﻿' + [['Datum', 'Tid', 'Rutin', 'Zon', 'Utförd av'], ...rows.map((r) => r[1])].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+}
+
+// ---------- API ----------
+async function api(req, res, url) {
+  const method = req.method, p = url.pathname;
+  if (method !== 'GET' && req.headers['x-ks'] !== '1') throw new HttpError(403, 'Otillåten förfrågan.');
+
+  if (p === '/api/me' && method === 'GET') {
+    const a = currentUser(req);
+    return sendJson(res, 200, { me: a ? publicUser(a.user) : null, setup: db.staff.length === 0 });
+  }
+  if (p === '/api/setup' && method === 'POST') {
+    if (db.staff.length) throw new HttpError(409, 'Appen är redan uppsatt.');
+    const b = await readJson(req), name = str(b.name, 40);
+    if (!name) throw new HttpError(400, 'Skriv ditt namn.');
+    const user = { id: newId(), name, role: 'admin', codeHash: checkCode(b.code), created: new Date().toISOString() };
+    db.staff.push(user); startSession(req, res, user.id); commit();
+    return sendJson(res, 200, { me: publicUser(user) });
+  }
+  if (p === '/api/login' && method === 'POST') {
+    const ip = clientIp(req), blocked = loginBlocked(ip);
+    if (blocked) throw new HttpError(429, blocked);
+    const b = await readJson(req), code = String(b.code ?? '');
+    const user = /^\d{4}$/.test(code) && db.staff.find((u) => u.codeHash === codeHash(code));
+    if (!user) { loginFailed(ip); await sleep(700); throw new HttpError(401, 'Fel kod, försök igen.'); }
+    startSession(req, res, user.id); persist();
+    return sendJson(res, 200, { me: publicUser(user) });
+  }
+  if (p === '/api/logout' && method === 'POST') {
+    const t = parseCookies(req.headers.cookie).ks_sess;
+    if (t && db.sessions[tokenHash(t)]) { delete db.sessions[tokenHash(t)]; persist(); }
+    setSessionCookie(req, res, '', 0);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  const a = currentUser(req);
+  if (!a) throw new HttpError(401, 'Du är inte inloggad.');
+  const me = a.user, isAdmin = me.role === 'admin';
+  const needAdmin = () => { if (!isAdmin) throw new HttpError(403, 'Bara admin kan göra det här.'); };
+
+  if (p === '/api/state' && method === 'GET') return sendJson(res, 200, stateFor(me));
+
+  if (p === '/api/events' && method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write(`retry: 5000\nevent: change\ndata: ${rev}\n\n`);
+    clients.add(res); req.on('close', () => clients.delete(res));
+    return;
+  }
+
+  let m;
+  if ((m = p.match(/^\/api\/tasks\/([\w-]+)\/(done|undo|restore)$/)) && method === 'POST') {
+    const [, id, action] = m, task = db.tasks.find((t) => t.id === id);
+    if (!task || (action !== 'restore' && task.deletedAt)) throw new HttpError(404, 'Rutinen finns inte längre.');
+    if (action === 'done') {
+      const h = db.done[id] || (db.done[id] = []);
+      h.push({ at: new Date().toISOString(), sid: me.id, by: me.name });
+      if (h.length > HISTORY_CAP) h.splice(0, h.length - HISTORY_CAP);
+    } else if (action === 'undo') {
+      const h = db.done[id] || [], last = h[h.length - 1];
+      if (!last || Date.now() - Date.parse(last.at) > 24 * 36e5) throw new HttpError(400, 'Det finns inget att ångra.');
+      if (last.sid !== me.id && !isAdmin) throw new HttpError(403, 'Bara den som bockade av (eller admin) kan ångra.');
+      h.pop();
+    } else { needAdmin(); delete task.deletedAt; }
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/tasks' && method === 'POST') {
+    needAdmin();
+    const now = new Date().toISOString(), t = { ...cleanTask(await readJson(req)), id: newId(), created: now, updated: now };
+    db.tasks.push(t); commit(); return sendJson(res, 200, { task: t });
+  }
+  if ((m = p.match(/^\/api\/tasks\/([\w-]+)$/)) && (method === 'PUT' || method === 'DELETE')) {
+    needAdmin();
+    const i = db.tasks.findIndex((t) => t.id === m[1] && !t.deletedAt);
+    if (i < 0) throw new HttpError(404, 'Rutinen finns inte längre.');
+    if (method === 'DELETE') db.tasks[i].deletedAt = new Date().toISOString();
+    else db.tasks[i] = { ...cleanTask(await readJson(req), db.tasks[i]), updated: new Date().toISOString() };
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/staff/new-code' && method === 'GET') { needAdmin(); return sendJson(res, 200, { code: freeCode() }); }
+  if (p === '/api/staff' && method === 'POST') {
+    needAdmin();
+    const b = await readJson(req), name = str(b.name, 40);
+    if (!name) throw new HttpError(400, 'Skriv ett namn.');
+    const u = { id: newId(), name, role: b.role === 'admin' ? 'admin' : 'staff', codeHash: checkCode(b.code), created: new Date().toISOString() };
+    db.staff.push(u); commit(); return sendJson(res, 200, { staff: publicUser(u) });
+  }
+  if ((m = p.match(/^\/api\/staff\/([\w-]+)$/)) && (method === 'PUT' || method === 'DELETE')) {
+    needAdmin();
+    const u = db.staff.find((x) => x.id === m[1]);
+    if (!u) throw new HttpError(404, 'Personen finns inte längre.');
+    const admins = db.staff.filter((x) => x.role === 'admin');
+    if (method === 'DELETE') {
+      if (u.role === 'admin' && admins.length === 1) throw new HttpError(400, 'Det måste finnas minst en admin.');
+      db.staff = db.staff.filter((x) => x !== u); dropSessions(u.id);
+    } else {
+      const b = await readJson(req);
+      const name = 'name' in b ? str(b.name, 40) : u.name, role = 'role' in b ? (b.role === 'admin' ? 'admin' : 'staff') : u.role;
+      if (!name) throw new HttpError(400, 'Skriv ett namn.');
+      if (u.role === 'admin' && role !== 'admin' && admins.length === 1) throw new HttpError(400, 'Det måste finnas minst en admin.');
+      if (b.code) { u.codeHash = checkCode(b.code, u.id); dropSessions(u.id, u.id === me.id ? a.key : undefined); }
+      u.name = name; u.role = role;
+    }
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/board' && method === 'PUT') {
+    needAdmin();
+    const b = await readJson(req);
+    db.board = { text: str(b.text, 500), at: new Date().toISOString(), by: me.name };
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/export.csv' && method === 'GET') {
+    needAdmin();
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+      'Content-Disposition': `attachment; filename="koksstad-historik-${localDay(new Date())}.csv"` });
+    return res.end(csvExport());
+  }
+  throw new HttpError(404, 'Hittades inte.');
+}
+
+// ---------- Statiska filer ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+function serveStatic(req, res, url) {
+  let rel = decodeURIComponent(url.pathname);
+  if (rel === '/') rel = '/index.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(400); return res.end(); }
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Hittades inte.'); }
+    const ext = path.extname(file);
+    res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': ['.woff2', '.png'].includes(ext) ? 'public, max-age=604800' : 'no-cache' });
+    res.end(buf);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+    serveStatic(req, res, url);
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(e);
+    if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'Något gick fel på servern.' : e.message });
+    else res.end();
+  }
+});
+server.listen(PORT, () => console.log(`Köksstäd körs på http://localhost:${PORT} (data i ${DATA_DIR})`));
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const c of clients) c.end(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });

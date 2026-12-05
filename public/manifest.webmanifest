@@ -1,0 +1,16 @@
+{
+  "name": "Köksstäd",
+  "short_name": "Köksstäd",
+  "description": "Städrutiner och specialstäd för köket.",
+  "lang": "sv",
+  "start_url": "/#idag",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1a1f24",
+  "theme_color": "#1a1f24",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

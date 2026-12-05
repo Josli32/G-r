@@ -1,0 +1,14 @@
+{
+  "name": "koksstad",
+  "version": "1.0.0",
+  "description": "Städrutiner och specialstäd för köket – fristående webbapp med inloggning via personlig kod.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/api.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

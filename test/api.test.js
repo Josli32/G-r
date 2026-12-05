@@ -1,0 +1,100 @@
+'use strict';
+// Kör med: npm test  (startar en server på en ledig port med en tillfällig datamapp)
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+
+let proc, base, dataDir;
+const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+
+function client() {
+  let cookie = '';
+  return async (method, url, body, extra = {}) => {
+    const headers = { 'X-KS': '1', ...(cookie ? { Cookie: cookie } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...extra };
+    const r = await fetch(base + url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
+    return { status: r.status, json, text, headers: r.headers };
+  };
+}
+
+before(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koksstad-'));
+  const port = await freePort(); base = `http://127.0.0.1:${port}`;
+  proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Europe/Stockholm' }, stdio: 'ignore' });
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(base + '/healthz')).ok) return; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  throw new Error('Servern startade inte');
+});
+after(() => { proc.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+test('hela flödet: uppsättning, personal, rutiner, avbockning och behörigheter', async () => {
+  const boss = client(), anna = client(), stranger = client();
+
+  let r = await stranger('GET', '/api/me');
+  assert.equal(r.json.setup, true);
+  assert.equal((await stranger('GET', '/api/state')).status, 401);
+
+  r = await boss('POST', '/api/setup', { name: 'Chefen', code: '1234' });
+  assert.equal(r.status, 200); assert.equal(r.json.me.role, 'admin');
+  assert.equal((await stranger('POST', '/api/setup', { name: 'Inkräktare', code: '9999' })).status, 409, 'bara första gången');
+
+  assert.equal((await boss('POST', '/api/staff', { name: 'Anna', code: '1234' })).status, 409, 'koder måste vara unika');
+  r = await boss('POST', '/api/staff', { name: 'Anna', code: '5678', role: 'staff' });
+  assert.equal(r.status, 200);
+  const annaId = r.json.staff.id;
+  assert.match((await boss('GET', '/api/staff/new-code')).json.code, /^\d{4}$/);
+
+  r = await boss('POST', '/api/tasks', { title: 'Golvbrunnar', zone: 'Golv & avlopp', freq: 'daily' });
+  assert.equal(r.status, 200);
+  const taskId = r.json.task.id;
+  assert.equal((await boss('POST', '/api/tasks', { title: 'X', freq: 'weekly', days: [] })).status, 400, 'veckodag krävs');
+
+  assert.equal((await anna('POST', '/api/login', { code: '0000' })).status, 401);
+  r = await anna('POST', '/api/login', { code: '5678' });
+  assert.equal(r.status, 200); assert.equal(r.json.me.name, 'Anna');
+
+  assert.equal((await anna('POST', '/api/tasks', { title: 'Hack', freq: 'daily' })).status, 403, 'personal får inte skapa rutiner');
+  assert.equal((await anna('GET', '/api/export.csv')).status, 403);
+  assert.equal((await anna('POST', `/api/tasks/${taskId}/done`, undefined, { 'X-KS': '' })).status, 403, 'kräver X-KS-huvud');
+
+  assert.equal((await anna('POST', `/api/tasks/${taskId}/done`)).status, 200);
+  r = await anna('GET', '/api/state');
+  assert.equal(r.json.done[taskId].length, 1);
+  assert.equal(r.json.done[taskId][0].by, 'Anna');
+  assert.equal(r.json.staff.some((s) => 'codeHash' in s), false, 'kodhashar skickas aldrig ut');
+
+  r = await boss('GET', '/api/export.csv');
+  assert.equal(r.status, 200); assert.match(r.text, /Golvbrunnar;Golv & avlopp;Anna/);
+
+  assert.equal((await anna('POST', `/api/tasks/${taskId}/undo`)).status, 200);
+  assert.equal((await anna('POST', `/api/tasks/${taskId}/undo`)).status, 400, 'inget kvar att ångra');
+
+  assert.equal((await boss('PUT', `/api/staff/${annaId}`, { code: '2468' })).status, 200);
+  assert.equal((await anna('GET', '/api/state')).status, 401, 'ny kod loggar ut personen');
+  assert.equal((await anna('POST', '/api/login', { code: '2468' })).status, 200);
+
+  const me = (await boss('GET', '/api/me')).json.me;
+  assert.equal((await boss('DELETE', `/api/staff/${me.id}`)).status, 400, 'sista admin kan inte tas bort');
+  assert.equal((await boss('DELETE', `/api/staff/${annaId}`)).status, 200);
+  assert.equal((await anna('GET', '/api/state')).status, 401, 'borttagen person loggas ut');
+
+  assert.equal((await boss('DELETE', `/api/tasks/${taskId}`)).status, 200);
+  assert.equal((await boss('GET', '/api/state')).json.tasks.length, 0);
+  assert.equal((await boss('POST', `/api/tasks/${taskId}/restore`)).status, 200);
+  assert.equal((await boss('GET', '/api/state')).json.tasks.length, 1);
+
+  assert.ok(fs.existsSync(path.join(dataDir, 'db.json')));
+  assert.ok(fs.readdirSync(path.join(dataDir, 'backups')).length >= 1);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8').includes('5678'), false, 'koder sparas inte i klartext');
+});
+
+test('inloggningen spärras efter för många felaktiga försök', async () => {
+  const c = client(), ip = { 'X-Forwarded-For': '203.0.113.9' };
+  for (let i = 0; i < 10; i++) assert.equal((await c('POST', '/api/login', { code: String(9000 + i) }, ip)).status, 401);
+  const r = await c('POST', '/api/login', { code: '1234' }, ip);
+  assert.equal(r.status, 429, 'även rätt kod nekas under spärren');
+});
