@@ -1,5 +1,5 @@
 'use strict';
-// Köksstäd – fristående server. Inga beroenden: kräver bara Node.js 20 eller senare.
+// Gör – fristående server. Inga beroenden: kräver bara Node.js 20 eller senare.
 // Data sparas i DATA_DIR/db.json (med dagliga säkerhetskopior i DATA_DIR/backups).
 
 const http = require('node:http');
@@ -302,7 +302,7 @@ async function api(req, res, url) {
   if (p === '/api/export.csv' && method === 'GET') {
     needAdmin();
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
-      'Content-Disposition': `attachment; filename="koksstad-historik-${localDay(new Date())}.csv"` });
+      'Content-Disposition': `attachment; filename="gor-historik-${localDay(new Date())}.csv"` });
     return res.end(csvExport());
   }
   throw new HttpError(404, 'Hittades inte.');
@@ -345,7 +345,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.listen(PORT, () => {
-  console.log(`Köksstäd körs på port ${PORT} (data i ${DATA_DIR})`);
+  console.log(`Gör körs på port ${PORT} (data i ${DATA_DIR})`);
   if (NO_VOLUME) console.error('VARNING: ingen volym är kopplad till tjänsten i Railway. All data försvinner vid nästa omstart eller uppdatering. Lägg till en volym på tjänsten.');
 });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const c of clients) c.end(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });

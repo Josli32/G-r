@@ -23,7 +23,7 @@ function client() {
 }
 
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koksstad-'));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gor-'));
   const port = await freePort(); base = `http://127.0.0.1:${port}`;
   proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, TZ: 'Europe/Stockholm' }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) { try { if ((await fetch(base + '/healthz')).ok) return; } catch {} await new Promise((r) => setTimeout(r, 100)); }
@@ -102,8 +102,8 @@ test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', 
     const state = await (await fetch(url + '/api/state', { headers: { Cookie: cookie } })).json();
     p.kill(); return state;
   };
-  const vol = fs.mkdtempSync(path.join(os.tmpdir(), 'koksstad-vol-'));
-  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'koksstad-other-'));
+  const vol = fs.mkdtempSync(path.join(os.tmpdir(), 'gor-vol-'));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'gor-other-'));
   try {
     let s = await start({ RAILWAY_PROJECT_ID: 'p', RAILWAY_VOLUME_MOUNT_PATH: vol, DATA_DIR: other });
     assert.equal(s.noVolume, undefined, 'ingen varning när volym finns');

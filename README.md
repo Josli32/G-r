@@ -1,4 +1,4 @@
-# Köksstäd
+# Gör
 
 En enkel webbapp för kökets städrutiner och specialstäd. Personalen öppnar appen i sin egen telefon, loggar in med sin **personliga fyrsiffriga kod** och bockar av det som är gjort. Du som admin lägger upp rutiner och personal, och allt syns direkt hos alla.
 
@@ -56,7 +56,7 @@ Välj en tjänst som kan bygga från GitHub med en Dockerfile, till exempel Rail
 Tjänster med beständig disk kostar oftast en liten summa per månad. Gratisnivåer saknar ofta disk eller somnar när ingen använder appen.
 
 ### Steg 3 – Skapa ditt admin-konto
-Öppna adressen **direkt efter att appen startat**. Första gången visas *Välkommen till Köksstäd*: skriv ditt namn och välj din kod. Du blir admin. (Den som öppnar appen först blir admin – vänta därför inte med det här steget.)
+Öppna adressen **direkt efter att appen startat**. Första gången visas *Välkommen till Gör*: skriv ditt namn och välj din kod. Du blir admin. (Den som öppnar appen först blir admin – vänta därför inte med det här steget.)
 
 ### Steg 4 – Lägg upp personal och rutiner
 Under **Admin → Personal → Ny person**: skriv namnet. En ledig kod föreslås automatiskt (tryck *Slumpa* för en ny). Koden visas när du sparar – ge den till personen. Varje kod är unik, så personen loggar in med bara koden.
@@ -72,8 +72,8 @@ Skicka adressen till personalen. Be dem lägga appen på hemskärmen:
 Har du en egen Linux-server med Docker:
 
 ```sh
-docker build -t koksstad .
-docker run -d --name koksstad --restart unless-stopped -p 3000:3000 -v koksstad-data:/data koksstad
+docker build -t gor .
+docker run -d --name gor --restart unless-stopped -p 3000:3000 -v gor-data:/data gor
 ```
 
 Lägg en webbserver med HTTPS framför (t.ex. Caddy: `stad.dinrestaurang.se { reverse_proxy localhost:3000 }`). Kör aldrig appen utan HTTPS på internet.
