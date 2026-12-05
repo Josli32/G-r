@@ -23,7 +23,7 @@ Rutiner kan gälla **varje dag**, **vissa veckodagar**, **en dag i månaden** el
 Railway bygger appen direkt från GitHub med repots `Dockerfile`.
 
 1. **Skapa projektet:** i Railway, klicka **New Project → Deploy from GitHub repo** och välj det här repot. Första gången får du ge Railway tillgång till repot.
-2. **Lägg till en volym** *(viktigt – annars försvinner all data vid varje uppdatering)*: högerklicka på tjänsten i projektvyn (eller tryck ⌘K / Ctrl+K) och välj **Volume**. Ange sökvägen **`/data`**.
+2. **Lägg till en volym** *(viktigt – annars försvinner all data vid varje uppdatering)*: högerklicka på en tom yta i projektvyn (eller tryck ⌘K / Ctrl+K) och välj **Volume**. Koppla den till tjänsten och ange sökvägen (mount path) **`/data`**.
 3. **Sätt porten:** öppna tjänsten → **Variables** → **New Variable**: `PORT` = `3000`.
 4. **Skapa en adress:** tjänsten → **Settings → Networking → Generate Domain**. Ange port **3000** om du får frågan. Du får en adress som slutar på `.up.railway.app`.
 5. **Öppna adressen direkt** och skapa ditt admin-konto (se steg 3 nedan).
