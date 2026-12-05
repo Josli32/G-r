@@ -95,6 +95,7 @@ summary::-webkit-details-marker{display:none}
 .tx:empty{display:none}
 .tnote{margin:8px 0 0;font-size:15px;color:var(--mut);overflow-wrap:anywhere;white-space:pre-line}.tnote.bad{color:var(--red);font-weight:600}
 .tfix{margin-top:8px;color:var(--red);border-color:currentColor}
+.tu.closed .tf{display:none}.again{margin-top:8px;min-height:40px;font-size:15px}
 .log em{font-style:normal;font-weight:600}.log em.bad{color:var(--red)}.log span small{display:block;color:var(--mut);font-size:14px;overflow-wrap:anywhere}
 .zh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.zh span{color:var(--mut);font-size:15px}
 .dots{display:flex;justify-content:center;gap:18px;margin:30px 0 10px}

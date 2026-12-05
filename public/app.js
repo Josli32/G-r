@@ -23,7 +23,7 @@ const VIEWS = ['login', 'setup', 'idag', 'rutiner', 'temp', 'admin'];
 
 let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, me = null, noVolume = false, setupMode = false, ready = false;
 let editing = null, editingS = null, editingU = null, fixing = null, pin = '', pinBusy = false, delArmed = false;
-const fresh = new Set(), busy = new Set(), openSet = new Set();
+const fresh = new Set(), busy = new Set(), openSet = new Set(), reopen = new Set();
 const isAdmin = () => me?.role === 'admin';
 const nameOf = (e) => staff.find((s) => s.id === e?.sid)?.name || e?.by || '';
 
@@ -234,7 +234,7 @@ function renderTemp() {
   const { list, left, bad } = tempSummary(), ul = $('#tlist');
   $('#tTitle').textContent = !list.length ? 'Temperaturer' : left.length ? `${left.length} kvar att kolla idag` : 'Allt kollat idag';
   $('#tSub').textContent = !list.length ? '' : `${list.length - left.length} av ${list.length} kollade idag` + (bad.length ? ` · ${bad.length} över gränsen` : '')
-    + ' · Skriv in temperaturen och tryck Spara.';
+    + ' · Varje kyl och frys mäts en gång om dagen.';
   // Bygg bara om formulären när kylarna ändras, så att det man håller på att skriva inte försvinner vid live-uppdateringar.
   const key = list.map((u) => [u.id, u.name, u.kind, u.max].join('~')).join('|') + '#' + isAdmin();
   if (key !== tKey) {
@@ -251,7 +251,11 @@ function renderTemp() {
   }
   for (const li of ul.querySelectorAll('li[data-u]')) {
     const u = units.find((x) => x.id === li.dataset.u); if (!u) continue;
-    li.querySelector('.tuh').innerHTML = uHead(u); li.querySelector('.tx').innerHTML = uExtra(u);
+    const e = tlast(u.id), f = li.querySelector('form'), typing = f.elements.v.value || document.activeElement === f.elements.v;
+    const closed = isToday(e) && !over(e, u) && !reopen.has(u.id) && !typing; // kollad idag och OK: inget mer att göra
+    li.classList.toggle('closed', closed);
+    li.querySelector('.tuh').innerHTML = uHead(u);
+    li.querySelector('.tx').innerHTML = uExtra(u) + (closed ? `<button class="btn again" type="button" data-again="${esc(u.id)}">Mät igen</button>` : '');
   }
   const log = list.flatMap((u) => thist(u.id).map((e) => ({ u, e, d: new Date(e.at) }))).sort((a, b) => b.d - a.d).slice(0, 25);
   $('#tlogH').hidden = $('#tlog').hidden = !log.length;
@@ -265,13 +269,20 @@ function renderNudge() {
   $('#tNudgeT').textContent = bad.length ? `${bad.map((u) => u.name).join(', ')}: över gränsen – mät igen` + (left.length ? ` · ${left.length} kvar att kolla` : '')
     : `Temperaturer: ${left.length} av ${list.length} kvar att kolla idag`;
 }
+function uRate(u) { // hur många av de senaste 30 dagarna (före idag) kylen kollades
+  let n = 0, k = 0; const now = today(), c = u.created ? sod(new Date(u.created)) : null;
+  const days = new Set(thist(u.id).map((e) => ymd(new Date(e.at))));
+  for (let i = 30; i >= 1; i--) { const d = addD(now, -i); if (c && d < c) continue; n++; if (days.has(ymd(d))) k++; }
+  return { n, k };
+}
 function renderUnitsAdmin() {
   $('#ubody').innerHTML = uSorted().map((u) => {
-    const e = tlast(u.id);
+    const e = tlast(u.id), r = uRate(u);
     return `<tr><td><b>${esc(u.name)}</b><small>${esc(KIND[u.kind] || 'Kyl')}</small></td><td class="nw">Högst ${esc(tf(u.max, true))}</td>`
       + `<td class="nw">${e ? `<span class="${over(e, u) ? 'fl' : ''}">${esc(tf(e.v))}</span><small>${esc(rel(new Date(e.at)))}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}</small>` : 'Aldrig'}</td>`
+      + `<td class="num">${r.n ? Math.round(r.k / r.n * 100) + ' %' : '–'}${r.n ? `<small>${r.k} av ${r.n} dagar</small>` : ''}</td>`
       + `<td class="acts"><button class="btn" type="button" data-uedit="${esc(u.id)}">Ändra</button></td></tr>`;
-  }).join('') || '<tr><td colspan="4">Inga kylar eller frysar ännu – tryck Ny kyl/frys.</td></tr>';
+  }).join('') || '<tr><td colspan="5">Inga kylar eller frysar ännu – tryck Ny kyl/frys.</td></tr>';
 }
 
 function render() {
@@ -434,6 +445,8 @@ function readT(f) { // "4,5" → 4.5; minusknappen gäller om man inte själv sk
   return neg && v ? -v : v;
 }
 $('#tlist').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-again]');
+  if (a) { const id = a.dataset.again; reopen.add(id); renderTemp(); $(`#tlist form[data-unit="${CSS.escape(id)}"] input`)?.focus(); return; }
   const b = e.target.closest('.sign'); if (!b) return;
   const neg = b.dataset.s !== '-'; b.outerHTML = signBtn(neg);
 });
@@ -446,7 +459,7 @@ $('#tlist').addEventListener('submit', async (e) => {
   f.dataset.busy = '1';
   try {
     const r = await api('POST', tUrl(u.id), { v });
-    f.elements.v.value = ''; f.elements.v.blur();
+    f.elements.v.value = ''; if (f.contains(document.activeElement)) document.activeElement.blur(); reopen.delete(u.id);
     (temps[u.id] || (temps[u.id] = [])).push(r.reading); render();
     if (over(r.reading, u)) openFix(u.id, r.reading.id, true);
     else toast(`Sparat: ${tf(r.reading.v)} i ${u.name}`, 'Ångra', () => act('DELETE', tUrl(u.id, r.reading.id), undefined, 'Mätningen är borttagen'));
