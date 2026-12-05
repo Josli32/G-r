@@ -14,7 +14,10 @@ En enkel webbapp för kökets städrutiner och specialstäd. Personalen öppnar 
 |---|---|---|
 | **Idag** | Alla | Checklista med dagens rutiner. Försenade först, sedan dagens. Tryck på rutan för att bocka av, tryck på rutinen för instruktion. |
 | **Rutiner** | Alla | Alla rutiner sorterade per zon, med instruktion och när de senast gjordes. |
-| **Admin** | Admin | Lägg till, ändra, pausa och radera rutiner. Lägg upp personal och koder. Skicka meddelande till alla. Se statistik och ladda ner historik. |
+| **Temp** | Alla | Temperaturkontroll av kylar och frysar. Skriv in temperaturen och tryck Spara. Är den över gränsen får man skriva vilken åtgärd man gjort. |
+| **Admin** | Admin | Lägg till, ändra, pausa och radera rutiner. Lägg till och ta bort kylar och frysar och deras gränser. Lägg upp personal och koder. Skicka meddelande till alla. Se statistik och ladda ner historik. |
+
+Varje kyl och frys har en **högsta tillåtna temperatur** (förvalt +8 °C för kyl och −18 °C för frys, går att ändra). Fliken *Idag* påminner om kylar som inte kollats idag och om mätningar som var över gränsen. Hela temperaturloggen, med åtgärder, kan laddas ner för Excel under Admin.
 
 Rutiner kan gälla **varje dag**, **vissa veckodagar**, **en dag i månaden** eller **ett enstaka datum**. En rutin som inte bockats av räknas som försenad tills nästa tillfälle.
 

@@ -19,7 +19,7 @@
 <header class="top"><div class="tin">
   <div class="brand"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="18" rx="2.5"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14.5 9.5H17M14.5 15.5H17"/></svg>Gör</div>
   <div class="who" id="who" hidden><span>Inloggad:</span><b id="whoName"></b><button type="button" id="logout">Logga ut</button></div>
-  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
+  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#temp" data-v="temp" id="navTemp" hidden>Temp</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
 </div></header>
 <p id="warn" class="warnbar" role="alert" hidden><b>Datan sparas inte.</b> Ingen volym är kopplad till appen i Railway, så allt du lägger in försvinner vid nästa uppdatering eller omstart. Lägg till en volym på tjänsten i Railway.</p>
 <p id="status" class="status" role="status">Hämtar…</p>
@@ -55,6 +55,7 @@
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l6 4V6L7 10H4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></svg>
     <div><p id="msgText"></p><small id="msgAt"></small></div>
   </div>
+  <a id="tNudge" class="tnudge" href="#temp" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 11v6"/></svg><span id="tNudgeT"></span></a>
   <h1 id="iTitle">Idag</h1>
   <p id="iSub" class="sub"></p>
   <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
@@ -71,6 +72,14 @@
   <div id="ref" class="refs"></div>
 </main>
 
+<main id="v-temp" class="wrap" hidden>
+  <h1 id="tTitle">Temperaturer</h1>
+  <p id="tSub" class="sub"></p>
+  <ul id="tlist" class="list tlist"></ul>
+  <h2 id="tlogH" hidden>Senaste mätningar</h2>
+  <ol id="tlog" class="list log" hidden></ol>
+</main>
+
 <main id="v-admin" class="wrap wide" hidden>
   <h1 id="adTitle">Admin</h1>
   <p class="sub">Ändringar här syns direkt i allas telefoner.</p>
@@ -79,6 +88,9 @@
     <div>
       <div class="rowh"><h2>Rutiner</h2><button id="newBtn" class="btn pri" type="button">Ny rutin</button></div>
       <table class="stack"><thead><tr><th>Rutin</th><th>När</th><th>Senast</th><th class="num">Utfört 30 d</th><th></th></tr></thead><tbody id="tbody"></tbody></table>
+      <div class="rowh"><h2>Kylar och frysar</h2><button id="newUnit" class="btn pri" type="button">Ny kyl/frys</button></div>
+      <p class="note">Personalen skriver in temperaturen under fliken Temp. <a href="/api/temps.csv" download>Ladda ner temperaturloggen</a> (för Excel).</p>
+      <table class="stack"><thead><tr><th>Namn</th><th>Gräns</th><th>Senast</th><th></th></tr></thead><tbody id="ubody"></tbody></table>
       <div class="rowh"><h2>Personal</h2><button id="newStaff" class="btn pri" type="button">Ny person</button></div>
       <p class="note">Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.</p>
       <table class="stack"><thead><tr><th>Namn</th><th>Roll</th><th class="num">Avbockat 30 d</th><th></th></tr></thead><tbody id="sbody"></tbody></table>
@@ -122,6 +134,26 @@
     <label>Roll<select id="sRole"><option value="staff">Personal – bockar av rutiner</option><option value="admin">Admin – kan även ändra rutiner och personal</option></select></label>
     <p id="sErr" class="err" role="alert" hidden></p>
     <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="sCancel">Avbryt</button><button type="button" class="btn danger" id="sDel">Ta bort</button></div>
+  </form>
+</dialog>
+<dialog id="udlg" aria-labelledby="uTitle">
+  <form id="uf" class="fm">
+    <h2 id="uTitle">Ny kyl/frys</h2>
+    <label>Namn<input id="uName" required maxlength="40" autocomplete="off" placeholder="T.ex. Kyl 1 eller Frys i förrådet"></label>
+    <label>Typ<select id="uKind"><option value="kyl">Kyl</option><option value="frys">Frys</option></select></label>
+    <label>Högsta tillåtna temperatur, °C<input id="uMax" type="number" step="0.5" min="-40" max="20" required></label>
+    <p class="note">Vanliga gränser: kyl högst +8 °C (strängare för t.ex. fisk och färs – följ förpackningen), frys högst −18 °C.</p>
+    <p id="uErr" class="err" role="alert" hidden></p>
+    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="uCancel">Avbryt</button><button type="button" class="btn danger" id="uDel">Ta bort</button></div>
+  </form>
+</dialog>
+<dialog id="tdlg" aria-labelledby="tdTitle">
+  <form id="tdf" class="fm">
+    <h2 id="tdTitle">Över gränsen</h2>
+    <p id="tdText" class="sub"></p>
+    <label>Åtgärd<textarea id="tdNote" rows="3" maxlength="300" placeholder="T.ex. Stängde dörren ordentligt, flyttade varorna till kylrummet. Mäter igen om en timme."></textarea></label>
+    <p id="tdErr" class="err" role="alert" hidden></p>
+    <div class="frow"><button class="btn pri">Spara åtgärd</button><button type="button" class="btn" id="tdLater">Senare</button><button type="button" class="btn danger" id="tdUndo">Fel värde – ta bort</button></div>
   </form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -19,10 +19,10 @@ const ordn = (n) => { const a = n % 10, b = n % 100; return n + ((a === 1 || a =
 const rel = (d) => { const t = today(), x = sod(d); return +x === +t ? 'idag ' + hm(d) : +x === +addD(t, -1) ? 'igår ' + hm(d) : fmt(d); };
 const sv = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'sv');
 const CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const VIEWS = ['login', 'setup', 'idag', 'rutiner', 'admin'];
+const VIEWS = ['login', 'setup', 'idag', 'rutiner', 'temp', 'admin'];
 
-let tasks = [], done = {}, staff = [], board = null, me = null, noVolume = false, setupMode = false, ready = false;
-let editing = null, editingS = null, pin = '', pinBusy = false, delArmed = false;
+let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, me = null, noVolume = false, setupMode = false, ready = false;
+let editing = null, editingS = null, editingU = null, fixing = null, pin = '', pinBusy = false, delArmed = false;
 const fresh = new Set(), busy = new Set(), openSet = new Set();
 const isAdmin = () => me?.role === 'admin';
 const nameOf = (e) => staff.find((s) => s.id === e?.sid)?.name || e?.by || '';
@@ -52,7 +52,7 @@ async function load() {
   loading = true;
   try {
     const s = await api('GET', '/api/state');
-    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; noVolume = !!s.noVolume;
+    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; units = s.units || []; temps = s.temps || {}; noVolume = !!s.noVolume;
     setStatus(''); render(); route();
   } catch (e) { if (e.status !== 401) setStatus(e.message); }
   finally { loading = false; if (again) { again = false; load(); } }
@@ -70,8 +70,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 setInterval(() => { if (!document.hidden && me) load(); }, 60000);
 
 function signedOut(msg) {
-  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; noVolume = false; pin = '';
-  for (const d of [$('#dlg'), $('#sdlg')]) if (d.open) d.close();
+  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; units = []; temps = {}; noVolume = false; pin = '';
+  for (const d of [$('#dlg'), $('#sdlg'), $('#udlg'), $('#tdlg')]) if (d.open) d.close();
   render(); route(); if (msg) toast(msg);
 }
 async function act(method, url, body, okMsg) {
@@ -201,15 +201,88 @@ function renderAdmin() {
   $('#zoneList').innerHTML = [...new Set([...ZONES, ...tasks.map((t) => t.zone).filter(Boolean)])].map((z) => `<option value="${esc(z)}">`).join('');
   if (document.activeElement !== $('#msgIn') && !$('#msgIn').dataset.dirty) $('#msgIn').value = board?.text || '';
 }
+// ---------- Temperaturer ----------
+const KIND = { kyl: 'Kyl', frys: 'Frys' };
+const tf = (v, plus) => (v < 0 ? '−' : plus && v > 0 ? '+' : '') + Math.abs(v).toLocaleString('sv-SE', { maximumFractionDigits: 1 }) + ' °C';
+const thist = (id) => Array.isArray(temps[id]) ? temps[id] : [];
+const tlast = (id) => { const h = thist(id); return h[h.length - 1] || null; };
+const limOf = (e, u) => typeof e?.lim === 'number' ? e.lim : u.max;
+const over = (e, u) => !!e && e.v > limOf(e, u);
+const isToday = (e) => !!e && +sod(new Date(e.at)) === +today();
+const uSorted = () => units.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'sv', { numeric: true }));
+const mayFix = (e) => !!e && (isAdmin() || (e.sid === me?.id && Date.now() - new Date(e.at) < 864e5));
+const noteTxt = (e) => `Åtgärd${e.noteBy ? ' (' + e.noteBy + ')' : ''}: ${e.note}`;
+function tempSummary() {
+  const list = uSorted(), left = list.filter((u) => !isToday(tlast(u.id))), bad = list.filter((u) => over(tlast(u.id), u));
+  return { list, left, bad };
+}
+function uHead(u) {
+  const e = tlast(u.id), d = e && new Date(e.at);
+  const right = !e ? '<div class="tv none">Ej kollad<small>Aldrig mätt</small></div>'
+    : !isToday(e) ? `<div class="tv none">Ej kollad idag<small>Senast ${esc(tf(e.v))}, ${esc(rel(d))}</small></div>`
+    : `<div class="tv ${over(e, u) ? 'bad' : 'ok'}">${esc(tf(e.v))}<small>${esc(hm(d))}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}</small></div>`;
+  return `<div class="tn"><b>${esc(u.name)}</b><small>${esc(KIND[u.kind] || 'Kyl')} · högst ${esc(tf(u.max, true))}</small></div>${right}`;
+}
+function uExtra(u) {
+  const e = tlast(u.id);
+  if (!over(e, u)) return e?.note && isToday(e) ? `<p class="tnote">${esc(noteTxt(e))}</p>` : '';
+  const warn = `<p class="tnote bad">Över gränsen ${esc(tf(limOf(e, u), true))}${isToday(e) ? '' : ' vid senaste mätningen'} – mät igen${e.note ? '' : ' och säg till ansvarig'}.</p>`;
+  return warn + (e.note ? `<p class="tnote">${esc(noteTxt(e))}</p>` : mayFix(e) ? `<button class="btn tfix" type="button" data-note="${esc(u.id)}" data-rid="${esc(e.id)}">Skriv åtgärd</button>` : '');
+}
+let tKey = '';
+function renderTemp() {
+  const { list, left, bad } = tempSummary(), ul = $('#tlist');
+  $('#tTitle').textContent = !list.length ? 'Temperaturer' : left.length ? `${left.length} kvar att kolla idag` : 'Allt kollat idag';
+  $('#tSub').textContent = !list.length ? '' : `${list.length - left.length} av ${list.length} kollade idag` + (bad.length ? ` · ${bad.length} över gränsen` : '')
+    + ' · Skriv in temperaturen och tryck Spara.';
+  // Bygg bara om formulären när kylarna ändras, så att det man håller på att skriva inte försvinner vid live-uppdateringar.
+  const key = list.map((u) => [u.id, u.name, u.kind, u.max].join('~')).join('|') + '#' + isAdmin();
+  if (key !== tKey) {
+    const keep = {};
+    for (const f of ul.querySelectorAll('form[data-unit]')) keep[f.dataset.unit] = [f.elements.v.value, f.querySelector('.sign').dataset.s];
+    ul.innerHTML = list.map((u) => {
+      const neg = keep[u.id] ? keep[u.id][1] === '-' : u.kind === 'frys' || u.max < 0;
+      return `<li class="tu" data-u="${esc(u.id)}"><div class="tuh"></div><div class="tx"></div>`
+        + `<form class="tf" data-unit="${esc(u.id)}" novalidate>${signBtn(neg)}`
+        + `<input name="v" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="Temperatur" aria-label="Temperatur i ${esc(u.name)}" value="${esc(keep[u.id]?.[0] || '')}">`
+        + `<span class="deg" aria-hidden="true">°C</span><button class="btn pri">Spara</button></form></li>`;
+    }).join('') || `<li class="empty">Inga kylar eller frysar är upplagda än.${isAdmin() ? ' Lägg till dem under Admin.' : ''}</li>`;
+    tKey = key;
+  }
+  for (const li of ul.querySelectorAll('li[data-u]')) {
+    const u = units.find((x) => x.id === li.dataset.u); if (!u) continue;
+    li.querySelector('.tuh').innerHTML = uHead(u); li.querySelector('.tx').innerHTML = uExtra(u);
+  }
+  const log = list.flatMap((u) => thist(u.id).map((e) => ({ u, e, d: new Date(e.at) }))).sort((a, b) => b.d - a.d).slice(0, 25);
+  $('#tlogH').hidden = $('#tlog').hidden = !log.length;
+  $('#tlog').innerHTML = log.map(({ u, e, d }) => `<li><time>${esc(rel(d))}</time><span>${esc(u.name)} · <em class="${over(e, u) ? 'bad' : ''}">${esc(tf(e.v))}</em>`
+    + `${e.note ? `<small>${esc(noteTxt(e))}</small>` : ''}</span><b>${esc(nameOf(e))}</b></li>`).join('');
+}
+const signBtn = (neg) => `<button type="button" class="sign" data-s="${neg ? '-' : '+'}" aria-label="${neg ? 'Minusgrader' : 'Plusgrader'} – tryck för att byta">${neg ? '−' : '+'}</button>`;
+function renderNudge() {
+  const { list, left, bad } = tempSummary(), n = $('#tNudge');
+  n.hidden = !list.length || (!left.length && !bad.length); n.classList.toggle('bad', !!bad.length);
+  $('#tNudgeT').textContent = bad.length ? `${bad.map((u) => u.name).join(', ')}: över gränsen – mät igen` + (left.length ? ` · ${left.length} kvar att kolla` : '')
+    : `Temperaturer: ${left.length} av ${list.length} kvar att kolla idag`;
+}
+function renderUnitsAdmin() {
+  $('#ubody').innerHTML = uSorted().map((u) => {
+    const e = tlast(u.id);
+    return `<tr><td><b>${esc(u.name)}</b><small>${esc(KIND[u.kind] || 'Kyl')}</small></td><td class="nw">Högst ${esc(tf(u.max, true))}</td>`
+      + `<td class="nw">${e ? `<span class="${over(e, u) ? 'fl' : ''}">${esc(tf(e.v))}</span><small>${esc(rel(new Date(e.at)))}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}</small>` : 'Aldrig'}</td>`
+      + `<td class="acts"><button class="btn" type="button" data-uedit="${esc(u.id)}">Ändra</button></td></tr>`;
+  }).join('') || '<tr><td colspan="4">Inga kylar eller frysar ännu – tryck Ny kyl/frys.</td></tr>';
+}
+
 function render() {
-  if (me) { renderIdag(); renderRutiner(); renderAdmin(); }
+  if (me) { renderIdag(); renderNudge(); renderRutiner(); renderTemp(); if (isAdmin()) renderUnitsAdmin(); renderAdmin(); }
   $('#warn').hidden = !(me && isAdmin() && noVolume);
-  $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#nav').hidden = !me;
+  $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#navTemp').hidden = !(units.length || isAdmin()); $('#nav').hidden = !me;
 }
 function route() {
   if (!ready) { for (const k of VIEWS) $('#v-' + k).hidden = true; return; }
   let v = location.hash.slice(1);
-  if (!['idag', 'rutiner', 'admin'].includes(v)) v = 'idag';
+  if (!['idag', 'rutiner', 'temp', 'admin'].includes(v)) v = 'idag';
   if (!me) v = setupMode ? 'setup' : 'login';
   else if (v === 'admin' && !isAdmin()) v = 'idag';
   for (const k of VIEWS) $('#v-' + k).hidden = k !== v;
@@ -349,12 +422,94 @@ $('#msgClear').onclick = async () => {
   if (await act('PUT', '/api/board', { text: '' }, 'Meddelandet är borttaget')) delete $('#msgIn').dataset.dirty;
 };
 
+// ---------- Temperaturer: mätning ----------
+const tUrl = (uid, rid) => `/api/units/${encodeURIComponent(uid)}/temps` + (rid ? '/' + encodeURIComponent(rid) : '');
+function readT(f) { // "4,5" → 4.5; minusknappen gäller om man inte själv skrivit + eller −
+  let s = f.elements.v.value.replace(/[\s°cC]/g, '').replace(',', '.').replace('−', '-');
+  if (!s) return null;
+  let neg = f.querySelector('.sign').dataset.s === '-';
+  if (/^[-+]/.test(s)) { neg = s[0] === '-'; s = s.slice(1); }
+  if (!/^\d{1,2}(\.\d*)?$/.test(s)) return NaN;
+  const v = Math.round(parseFloat(s) * 10) / 10;
+  return neg && v ? -v : v;
+}
+$('#tlist').addEventListener('click', (e) => {
+  const b = e.target.closest('.sign'); if (!b) return;
+  const neg = b.dataset.s !== '-'; b.outerHTML = signBtn(neg);
+});
+$('#tlist').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target.closest('form[data-unit]'), u = f && units.find((x) => x.id === f.dataset.unit);
+  if (!u || f.dataset.busy) return;
+  const v = readT(f);
+  if (v === null || Number.isNaN(v)) { toast(v === null ? `Skriv temperaturen för ${u.name} först.` : 'Skriv temperaturen med siffror, t.ex. 4,5'); f.elements.v.focus(); return; }
+  f.dataset.busy = '1';
+  try {
+    const r = await api('POST', tUrl(u.id), { v });
+    f.elements.v.value = ''; f.elements.v.blur();
+    (temps[u.id] || (temps[u.id] = [])).push(r.reading); render();
+    if (over(r.reading, u)) openFix(u.id, r.reading.id, true);
+    else toast(`Sparat: ${tf(r.reading.v)} i ${u.name}`, 'Ångra', () => act('DELETE', tUrl(u.id, r.reading.id), undefined, 'Mätningen är borttagen'));
+  } catch (err) { if (err.status !== 401) toast(err.message); }
+  finally { delete f.dataset.busy; load(); }
+});
+
+// Åtgärd när temperaturen är över gränsen
+const tdlg = $('#tdlg');
+function openFix(uid, rid, justNow) {
+  const u = units.find((x) => x.id === uid), e = thist(uid).find((x) => x.id === rid); if (!u || !e) return;
+  fixing = { uid, rid };
+  $('#tdTitle').textContent = `För varmt i ${u.name}`;
+  $('#tdText').textContent = `${tf(e.v)} är över gränsen ${tf(limOf(e, u), true)}. Skriv vad du har gjort – det sparas i temperaturloggen.`;
+  $('#tdNote').value = e.note || ''; $('#tdErr').hidden = true; $('#tdUndo').hidden = !justNow;
+  show(tdlg); $('#tdNote').focus();
+}
+$('#tdLater').onclick = () => { hide(tdlg); toast('Mätningen är sparad. Skriv åtgärden senare under Temp.'); };
+$('#tdf').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (!fixing) return;
+  const note = $('#tdNote').value.trim();
+  if (!note) { $('#tdErr').textContent = 'Skriv vad du har gjort, eller tryck Senare.'; $('#tdErr').hidden = false; return; }
+  try { await api('PUT', tUrl(fixing.uid, fixing.rid), { note }); hide(tdlg); toast('Åtgärden är sparad'); load(); }
+  catch (err) { if (err.status !== 401) { $('#tdErr').textContent = err.message; $('#tdErr').hidden = false; } }
+});
+$('#tdUndo').onclick = async () => {
+  if (!fixing) return; hide(tdlg);
+  await act('DELETE', tUrl(fixing.uid, fixing.rid), undefined, 'Mätningen är borttagen – skriv in rätt värde');
+};
+
+// ---------- Kylar och frysar (admin) ----------
+const udlg = $('#udlg');
+function openUnit(id) {
+  const u = id ? units.find((x) => x.id === id) : null; editingU = u ? u.id : null;
+  $('#uTitle').textContent = u ? 'Ändra kyl/frys' : 'Ny kyl/frys'; $('#uName').value = u?.name || '';
+  $('#uKind').value = u?.kind || 'kyl'; $('#uMax').value = u ? u.max : 8; delete $('#uMax').dataset.dirty;
+  $('#uErr').hidden = true; $('#uDel').hidden = !u; show(udlg); $('#uName').focus();
+}
+$('#newUnit').onclick = () => openUnit(null);
+$('#uCancel').onclick = () => hide(udlg);
+$('#uMax').addEventListener('input', (e) => { e.target.dataset.dirty = '1'; });
+$('#uKind').addEventListener('change', () => { if (!$('#uMax').dataset.dirty) $('#uMax').value = $('#uKind').value === 'frys' ? -18 : 8; });
+$('#uf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const data = { name: $('#uName').value, kind: $('#uKind').value, max: $('#uMax').value };
+  try {
+    await api(editingU ? 'PUT' : 'POST', editingU ? `/api/units/${encodeURIComponent(editingU)}` : '/api/units', data);
+    hide(udlg); toast(editingU ? 'Sparat' : `${data.name.trim()} är tillagd – den syns nu under Temp`); load();
+  } catch (err) { if (err.status !== 401) { $('#uErr').textContent = err.message; $('#uErr').hidden = false; } }
+});
+$('#uDel').onclick = async () => {
+  const id = editingU, u = units.find((x) => x.id === id); if (!u) return; hide(udlg);
+  if (await act('DELETE', `/api/units/${encodeURIComponent(id)}`))
+    toast(`”${u.name}” är borttagen`, 'Ångra', () => act('POST', `/api/units/${encodeURIComponent(id)}/restore`, undefined, 'Kylen/frysen är tillbaka'));
+};
+
 // ---------- Gemensamma händelser ----------
 document.addEventListener('toggle', (e) => { const k = e.target.dataset?.o; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff]'); if (!b) return;
+  const b = e.target.closest('button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff],button[data-uedit],button[data-note]'); if (!b) return;
   const d = b.dataset;
   if (d.done) markDone(d.done); else if (d.undo) undo(d.undo); else if (d.edit) openForm(d.edit); else if (d.staff) openStaff(d.staff);
+  else if (d.uedit) openUnit(d.uedit); else if (d.note) openFix(d.note, d.rid, false);
   else { const t = tasks.find((x) => x.id === d.toggle); if (t) act('PUT', `/api/tasks/${encodeURIComponent(t.id)}`, { active: t.active === false }, t.active === false ? 'Rutinen är aktiv igen' : 'Rutinen är pausad'); }
 });
 new MutationObserver(() => {

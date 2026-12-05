@@ -18,6 +18,8 @@ const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 180;
 const HISTORY_CAP = 400;          // max sparade avbockningar per rutin
 const STATE_HISTORY_DAYS = 40;    // hur långt bak appen hämtar historik (CSV-exporten tar allt)
 const BACKUP_DAYS = 30;
+const TEMP_CAP = 1000;            // max sparade temperaturmätningar per kyl/frys
+const KINDS = { kyl: 8, frys: -18 }; // standardgräns: högsta tillåtna temperatur i °C
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const DB_FILE = path.join(DATA_DIR, 'db.json');
@@ -34,7 +36,7 @@ const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const newId = () => crypto.randomBytes(6).toString('base64url');
 
 // ---------- Databas (en JSON-fil) ----------
-const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, board: { text: '', at: null, by: '' }, sessions: {} });
+const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, units: [], temps: {}, board: { text: '', at: null, by: '' }, sessions: {} });
 let db;
 try { db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
 catch (e) {
@@ -151,6 +153,24 @@ function cleanTask(b, old) {
   if (t.freq === 'once' && !t.date) throw new HttpError(400, 'Välj ett datum.');
   return t;
 }
+const temp = (v) => { // "4,5", "-18", "−18" → tal med en decimal, annars NaN
+  const s = String(v ?? '').trim().replace(',', '.').replace('−', '-'), n = Number(s);
+  return s && Number.isFinite(n) ? Math.round(n * 10) / 10 : NaN;
+};
+function cleanUnit(b, old) {
+  const u = { ...(old || {}) };
+  if ('name' in b) u.name = str(b.name, 40);
+  if ('kind' in b) { if (!Object.hasOwn(KINDS, b.kind)) throw new HttpError(400, 'Välj kyl eller frys.'); u.kind = b.kind; }
+  u.kind = u.kind || 'kyl';
+  if ('max' in b && String(b.max ?? '').trim() !== '') {
+    const m = temp(b.max);
+    if (!(m >= -40 && m <= 20)) throw new HttpError(400, 'Gränsen ska vara mellan −40 och +20 °C.');
+    u.max = m;
+  }
+  if (typeof u.max !== 'number') u.max = KINDS[u.kind];
+  if (!u.name) throw new HttpError(400, 'Skriv ett namn, t.ex. Kyl 1.');
+  return u;
+}
 function checkCode(code, exceptId) {
   if (!/^\d{4}$/.test(String(code))) throw new HttpError(400, 'Koden ska vara exakt 4 siffror.');
   const h = codeHash(code);
@@ -173,20 +193,46 @@ function stateFor(user) {
     if (h.length && !recent.length) recent.push(h[h.length - 1]);
     if (recent.length) done[t.id] = recent;
   }
-  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, board: db.board, now: new Date().toISOString(),
+  const units = db.units.filter((u) => !u.deletedAt);
+  const temps = {};
+  for (const u of units) {
+    const h = db.temps[u.id] || [];
+    const recent = h.filter((e) => Date.parse(e.at) >= since);
+    if (h.length && !recent.length) recent.push(h[h.length - 1]);
+    if (recent.length) temps[u.id] = recent;
+  }
+  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, units, temps, board: db.board, now: new Date().toISOString(),
     ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}) };
 }
 
+const csvCell = (v) => {
+  if (typeof v === 'number') return String(v).replace('.', ','); // tal med decimalkomma, som svenska Excel vill ha
+  let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const toCsv = (rows) => '\ufeff' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
+const clock = (d) => d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+
 function csvExport() {
   const titles = Object.fromEntries(db.tasks.map((t) => [t.id, t]));
-  const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const rows = [];
   for (const [id, h] of Object.entries(db.done)) for (const e of h) {
     const d = new Date(e.at), t = titles[id] || {};
-    rows.push([d, [localDay(d), d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }), t.title || '(raderad rutin)', t.zone || '', e.by || '']]);
+    rows.push([d, [localDay(d), clock(d), t.title || '(raderad rutin)', t.zone || '', e.by || '']]);
   }
   rows.sort((a, b) => b[0] - a[0]);
-  return '﻿' + [['Datum', 'Tid', 'Rutin', 'Zon', 'Utförd av'], ...rows.map((r) => r[1])].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+  return toCsv([['Datum', 'Tid', 'Rutin', 'Zon', 'Utförd av'], ...rows.map((r) => r[1])]);
+}
+function tempCsvExport() {
+  const byId = Object.fromEntries(db.units.map((u) => [u.id, u]));
+  const rows = [];
+  for (const [id, h] of Object.entries(db.temps)) for (const e of h) {
+    const d = new Date(e.at), u = byId[id] || {}, lim = typeof e.lim === 'number' ? e.lim : u.max;
+    rows.push([d, [localDay(d), clock(d), u.name || '(borttagen)', u.kind === 'frys' ? 'Frys' : 'Kyl', e.v, lim ?? '',
+      typeof lim === 'number' && e.v > lim ? 'Ja' : 'Nej', e.note || '', e.by || '']]);
+  }
+  rows.sort((a, b) => b[0] - a[0]);
+  return toCsv([['Datum', 'Tid', 'Kyl/frys', 'Typ', 'Temperatur (°C)', 'Gräns (°C)', 'Över gränsen', 'Åtgärd', 'Kontrollerad av'], ...rows.map((r) => r[1])]);
 }
 
 // ---------- API ----------
@@ -291,6 +337,58 @@ async function api(req, res, url) {
       u.name = name; u.role = role;
     }
     commit(); return sendJson(res, 200, { ok: true });
+  }
+
+  // Kylar och frysar
+  if (p === '/api/units' && method === 'POST') {
+    needAdmin();
+    const now = new Date().toISOString(), u = { ...cleanUnit(await readJson(req)), id: newId(), created: now, updated: now };
+    db.units.push(u); commit(); return sendJson(res, 200, { unit: u });
+  }
+  if ((m = p.match(/^\/api\/units\/([\w-]+)$/)) && (method === 'PUT' || method === 'DELETE')) {
+    needAdmin();
+    const u = db.units.find((x) => x.id === m[1] && !x.deletedAt);
+    if (!u) throw new HttpError(404, 'Kylen/frysen finns inte längre.');
+    if (method === 'DELETE') u.deletedAt = new Date().toISOString();
+    else Object.assign(u, cleanUnit(await readJson(req), u), { updated: new Date().toISOString() });
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/units\/([\w-]+)\/restore$/)) && method === 'POST') {
+    needAdmin();
+    const u = db.units.find((x) => x.id === m[1]);
+    if (!u) throw new HttpError(404, 'Kylen/frysen finns inte längre.');
+    delete u.deletedAt; commit(); return sendJson(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/units\/([\w-]+)\/temps$/)) && method === 'POST') {
+    const u = db.units.find((x) => x.id === m[1] && !x.deletedAt);
+    if (!u) throw new HttpError(404, 'Kylen/frysen finns inte längre.');
+    const b = await readJson(req), v = temp(b.v), note = str(b.note, 300);
+    if (!(v >= -60 && v <= 60)) throw new HttpError(400, 'Skriv en temperatur, t.ex. 4,5 eller −18.');
+    const e = { id: newId(), at: new Date().toISOString(), sid: me.id, by: me.name, v, lim: u.max, ...(note ? { note } : {}) };
+    const h = db.temps[u.id] || (db.temps[u.id] = []);
+    h.push(e); if (h.length > TEMP_CAP) h.splice(0, h.length - TEMP_CAP);
+    commit(); return sendJson(res, 200, { reading: e });
+  }
+  if ((m = p.match(/^\/api\/units\/([\w-]+)\/temps\/([\w-]+)$/)) && (method === 'PUT' || method === 'DELETE')) {
+    const h = db.temps[m[1]] || [], i = h.findIndex((x) => x.id === m[2]), e = h[i];
+    if (!e) throw new HttpError(404, 'Mätningen finns inte längre.');
+    if (e.sid !== me.id && !isAdmin) throw new HttpError(403, 'Bara den som mätte (eller admin) kan ändra mätningen.');
+    const old = Date.now() - Date.parse(e.at) > 24 * 36e5;
+    if (method === 'DELETE') {
+      if (old) throw new HttpError(400, 'Mätningar som är äldre än ett dygn kan inte tas bort.');
+      h.splice(i, 1);
+    } else {
+      if (old && !isAdmin) throw new HttpError(400, 'Mätningen är äldre än ett dygn. Be admin skriva åtgärden.');
+      const note = str((await readJson(req)).note, 300);
+      if (note) { e.note = note; if (me.id !== e.sid) e.noteBy = me.name; else delete e.noteBy; } else { delete e.note; delete e.noteBy; }
+    }
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/temps.csv' && method === 'GET') {
+    needAdmin();
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+      'Content-Disposition': `attachment; filename="gor-temperaturer-${localDay(new Date())}.csv"` });
+    return res.end(tempCsvExport());
   }
 
   if (p === '/api/board' && method === 'PUT') {

@@ -92,6 +92,60 @@ test('hela flödet: uppsättning, personal, rutiner, avbockning och behörighete
   assert.equal(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8').includes('5678'), false, 'koder sparas inte i klartext');
 });
 
+test('temperaturer: kylar och frysar, mätningar, åtgärd och logg', async () => {
+  const boss = client(), bo = client(), eva = client();
+  assert.equal((await boss('POST', '/api/login', { code: '1234' })).status, 200);
+  assert.equal((await boss('POST', '/api/staff', { name: 'Bo', code: '3141' })).status, 200);
+  assert.equal((await boss('POST', '/api/staff', { name: 'Eva', code: '2718' })).status, 200);
+  assert.equal((await bo('POST', '/api/login', { code: '3141' })).status, 200);
+  assert.equal((await eva('POST', '/api/login', { code: '2718' })).status, 200);
+
+  assert.equal((await bo('POST', '/api/units', { name: 'Kyl 1', kind: 'kyl' })).status, 403, 'bara admin lägger till kylar');
+  assert.equal((await boss('POST', '/api/units', { name: 'X', kind: 'toString' })).status, 400);
+  assert.equal((await boss('POST', '/api/units', { name: 'X', kind: 'kyl', max: '99' })).status, 400, 'orimlig gräns');
+  let r = await boss('POST', '/api/units', { name: 'Kyl 1', kind: 'kyl' });
+  assert.equal(r.status, 200); assert.equal(r.json.unit.max, 8, 'standardgräns för kyl');
+  const kyl = r.json.unit.id;
+  r = await boss('POST', '/api/units', { name: 'Frys 1', kind: 'frys' });
+  assert.equal(r.json.unit.max, -18, 'standardgräns för frys');
+  const frys = r.json.unit.id;
+
+  assert.equal((await bo('POST', `/api/units/${kyl}/temps`, { v: '' })).status, 400, 'tom temperatur nekas');
+  assert.equal((await bo('POST', `/api/units/${kyl}/temps`, { v: 'kallt' })).status, 400);
+  r = await bo('POST', `/api/units/${kyl}/temps`, { v: '4,25' });
+  assert.equal(r.status, 200); assert.equal(r.json.reading.v, 4.3); assert.equal(r.json.reading.lim, 8);
+  const ok = r.json.reading;
+  r = await bo('POST', `/api/units/${frys}/temps`, { v: '−12' });
+  const warm = r.json.reading; assert.equal(warm.v, -12);
+
+  assert.equal((await eva('PUT', `/api/units/${frys}/temps/${warm.id}`, { note: 'Hack' })).status, 403, 'andra får inte ändra mätningen');
+  assert.equal((await eva('DELETE', `/api/units/${kyl}/temps/${ok.id}`)).status, 403);
+  assert.equal((await boss('PUT', `/api/units/${frys}/temps/${warm.id}`, { note: 'Flyttade varorna till kylrummet' })).status, 200);
+  r = await eva('GET', '/api/state');
+  assert.equal(r.json.units.length, 2);
+  assert.equal(r.json.temps[frys][0].note, 'Flyttade varorna till kylrummet');
+  assert.equal(r.json.temps[frys][0].noteBy, 'Chefen');
+
+  assert.equal((await boss('PUT', `/api/units/${frys}`, { name: 'Frys 1', kind: 'frys', max: '-20' })).status, 200);
+  assert.equal((await boss('GET', '/api/state')).json.units.find((u) => u.id === frys).max, -20);
+
+  assert.equal((await bo('GET', '/api/temps.csv')).status, 403);
+  r = await boss('GET', '/api/temps.csv');
+  assert.match(r.text, /Frys 1;Frys;-12;-18;Ja;Flyttade varorna till kylrummet;Bo/, 'gränsen vid mättillfället sparas');
+  assert.match(r.text, /Kyl 1;Kyl;4,3;8;Nej;;Bo/);
+
+  assert.equal((await boss('DELETE', `/api/units/${frys}`)).status, 200);
+  r = await bo('GET', '/api/state');
+  assert.equal(r.json.units.length, 1); assert.equal(r.json.temps[frys], undefined);
+  assert.equal((await bo('POST', `/api/units/${frys}/temps`, { v: '-18' })).status, 404);
+  assert.match((await boss('GET', '/api/temps.csv')).text, /Frys 1/, 'loggen finns kvar när kylen tas bort');
+  assert.equal((await boss('POST', `/api/units/${frys}/restore`)).status, 200);
+  assert.equal((await bo('GET', '/api/state')).json.units.length, 2);
+
+  assert.equal((await bo('DELETE', `/api/units/${kyl}/temps/${ok.id}`)).status, 200, 'man kan ångra sin egen mätning');
+  assert.equal((await bo('GET', '/api/state')).json.temps[kyl], undefined);
+});
+
 test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', async () => {
   const start = async (env) => {
     const port = await freePort(), url = `http://127.0.0.1:${port}`;
