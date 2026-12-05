@@ -21,7 +21,7 @@ const sv = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'sv');
 const CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const VIEWS = ['login', 'setup', 'idag', 'rutiner', 'admin'];
 
-let tasks = [], done = {}, staff = [], board = null, me = null, setupMode = false, ready = false;
+let tasks = [], done = {}, staff = [], board = null, me = null, noVolume = false, setupMode = false, ready = false;
 let editing = null, editingS = null, pin = '', pinBusy = false, delArmed = false;
 const fresh = new Set(), busy = new Set(), openSet = new Set();
 const isAdmin = () => me?.role === 'admin';
@@ -52,7 +52,7 @@ async function load() {
   loading = true;
   try {
     const s = await api('GET', '/api/state');
-    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null;
+    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; noVolume = !!s.noVolume;
     setStatus(''); render(); route();
   } catch (e) { if (e.status !== 401) setStatus(e.message); }
   finally { loading = false; if (again) { again = false; load(); } }
@@ -70,7 +70,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 setInterval(() => { if (!document.hidden && me) load(); }, 60000);
 
 function signedOut(msg) {
-  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; pin = '';
+  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; noVolume = false; pin = '';
   for (const d of [$('#dlg'), $('#sdlg')]) if (d.open) d.close();
   render(); route(); if (msg) toast(msg);
 }
@@ -203,6 +203,7 @@ function renderAdmin() {
 }
 function render() {
   if (me) { renderIdag(); renderRutiner(); renderAdmin(); }
+  $('#warn').hidden = !(me && isAdmin() && noVolume);
   $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#nav').hidden = !me;
 }
 function route() {

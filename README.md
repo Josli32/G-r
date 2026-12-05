@@ -23,7 +23,7 @@ Rutiner kan gälla **varje dag**, **vissa veckodagar**, **en dag i månaden** el
 Railway bygger appen direkt från GitHub med repots `Dockerfile`.
 
 1. **Skapa projektet:** i Railway, klicka **New Project → Deploy from GitHub repo** och välj det här repot. Första gången får du ge Railway tillgång till repot.
-2. **Lägg till en volym** *(viktigt – annars försvinner all data vid varje uppdatering)*: högerklicka på en tom yta i projektvyn (eller tryck ⌘K / Ctrl+K) och välj **Volume**. Koppla den till tjänsten och ange sökvägen (mount path) **`/data`**.
+2. **Lägg till en volym** *(viktigt – annars försvinner all data vid varje uppdatering)*: högerklicka på en tom yta i projektvyn (eller tryck ⌘K / Ctrl+K) och välj **Volume**. Koppla den till tjänsten och ange sökvägen (mount path) **`/data`**. Appen hittar volymen själv. Saknas den visas en röd varning högst upp för admin, och då sparas ingenting permanent.
 3. **Sätt porten:** öppna tjänsten → **Variables** → **New Variable**: `PORT` = `3000`.
 4. **Skapa en adress:** tjänsten → **Settings → Networking → Generate Domain**. Ange port **3000** om du får frågan. Du får en adress som slutar på `.up.railway.app`.
 5. **Öppna adressen direkt** och skapa ditt admin-konto (se steg 3 nedan).
@@ -103,7 +103,7 @@ All data ligger i `/data/db.json` (eller `data/db.json` lokalt). Varje dag spara
 | Variabel | Standard | Betydelse |
 |---|---|---|
 | `PORT` | `3000` | Porten appen lyssnar på. |
-| `DATA_DIR` | `./data` (i Docker: `/data`) | Var datan sparas. |
+| `DATA_DIR` | `./data` (i Docker: `/data`) | Var datan sparas. På Railway används den kopplade volymen automatiskt. |
 | `TZ` | `Europe/Stockholm` i Docker | Tidszon för datum i export och säkerhetskopior. |
 | `SESSION_DAYS` | `180` | Hur länge man förblir inloggad. |
 | `SECRET` | slumpas och sparas i `data/secret.key` | Nyckel för kodhashning. Byts den måste alla få nya koder. |

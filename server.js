@@ -8,7 +8,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT) || 3000;
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+// På Railway sparas datan på volymen som är kopplad till tjänsten, vilken sökväg den än har fått.
+const ON_RAILWAY = Boolean(process.env.RAILWAY_PROJECT_ID || process.env.RAILWAY_SERVICE_ID || process.env.RAILWAY_ENVIRONMENT_ID);
+const VOLUME = process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
+const NO_VOLUME = ON_RAILWAY && !VOLUME; // allt försvinner vid nästa omstart – varna admin
+const DATA_DIR = path.resolve(VOLUME || process.env.DATA_DIR || path.join(__dirname, 'data'));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 180;
 const HISTORY_CAP = 400;          // max sparade avbockningar per rutin
@@ -169,7 +173,8 @@ function stateFor(user) {
     if (h.length && !recent.length) recent.push(h[h.length - 1]);
     if (recent.length) done[t.id] = recent;
   }
-  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, board: db.board, now: new Date().toISOString() };
+  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, board: db.board, now: new Date().toISOString(),
+    ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}) };
 }
 
 function csvExport() {
@@ -339,5 +344,8 @@ const server = http.createServer(async (req, res) => {
     else res.end();
   }
 });
-server.listen(PORT, () => console.log(`Köksstäd körs på http://localhost:${PORT} (data i ${DATA_DIR})`));
+server.listen(PORT, () => {
+  console.log(`Köksstäd körs på port ${PORT} (data i ${DATA_DIR})`);
+  if (NO_VOLUME) console.error('VARNING: ingen volym är kopplad till tjänsten i Railway. All data försvinner vid nästa omstart eller uppdatering. Lägg till en volym på tjänsten.');
+});
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const c of clients) c.end(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });

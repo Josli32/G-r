@@ -92,6 +92,32 @@ test('hela flödet: uppsättning, personal, rutiner, avbockning och behörighete
   assert.equal(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8').includes('5678'), false, 'koder sparas inte i klartext');
 });
 
+test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', async () => {
+  const start = async (env) => {
+    const port = await freePort(), url = `http://127.0.0.1:${port}`;
+    const p = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: '', ...env }, stdio: 'ignore' });
+    for (let i = 0; i < 50; i++) { try { if ((await fetch(url + '/healthz')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+    const login = await fetch(url + '/api/setup', { method: 'POST', headers: { 'X-KS': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Chefen', code: '1234' }) });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const state = await (await fetch(url + '/api/state', { headers: { Cookie: cookie } })).json();
+    p.kill(); return state;
+  };
+  const vol = fs.mkdtempSync(path.join(os.tmpdir(), 'koksstad-vol-'));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'koksstad-other-'));
+  try {
+    let s = await start({ RAILWAY_PROJECT_ID: 'p', RAILWAY_VOLUME_MOUNT_PATH: vol, DATA_DIR: other });
+    assert.equal(s.noVolume, undefined, 'ingen varning när volym finns');
+    assert.ok(fs.existsSync(path.join(vol, 'db.json')), 'datan sparas på volymen');
+    assert.equal(fs.existsSync(path.join(other, 'db.json')), false);
+
+    fs.rmSync(other, { recursive: true, force: true });
+    s = await start({ RAILWAY_PROJECT_ID: 'p', DATA_DIR: other });
+    assert.equal(s.noVolume, true, 'admin varnas när volym saknas på Railway');
+  } finally {
+    fs.rmSync(vol, { recursive: true, force: true }); fs.rmSync(other, { recursive: true, force: true });
+  }
+});
+
 test('inloggningen spärras efter för många felaktiga försök', async () => {
   const c = client(), ip = { 'X-Forwarded-For': '203.0.113.9' };
   for (let i = 0; i < 10; i++) assert.equal((await c('POST', '/api/login', { code: String(9000 + i) }, ip)).status, 401);
