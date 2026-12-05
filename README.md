@@ -18,22 +18,25 @@ En enkel webbapp för kökets städrutiner och specialstäd. Personalen öppnar 
 
 Rutiner kan gälla **varje dag**, **vissa veckodagar**, **en dag i månaden** eller **ett enstaka datum**. En rutin som inte bockats av räknas som försenad tills nästa tillfälle.
 
-## Publicera på Fly.io (så är repot uppsatt)
+## Publicera på Railway (så är repot uppsatt)
 
-Repot innehåller allt som behövs för Fly.io: `fly.toml` (appen `koksstad-7bs4` i Stockholm, med en disk för datan) och en GitHub Action som publicerar appen automatiskt.
+Railway bygger appen direkt från GitHub med repots `Dockerfile`.
 
-1. **Skapa en nyckel i Fly.io:** i Fly-dashboarden, välj din organisation (oftast *Personal*) i menyn och klicka **Tokens**. Skapa en ny token och kopiera hela texten, inklusive `FlyV1 ` i början.
-2. **Lägg nyckeln i GitHub:** i repot på github.com, gå till **Settings → Secrets and variables → Actions → New repository secret**. Namn: `FLY_API_TOKEN`, värde: nyckeln.
-3. **Publicera:** gå till fliken **Actions**, välj **Publicera på Fly.io** och klicka **Run workflow**. Efter några minuter ligger appen på **https://koksstad-7bs4.fly.dev**.
-4. **Öppna adressen direkt** och skapa ditt admin-konto (se steg 3 nedan).
+1. **Skapa projektet:** i Railway, klicka **New Project → Deploy from GitHub repo** och välj det här repot. Första gången får du ge Railway tillgång till repot.
+2. **Lägg till en volym** *(viktigt – annars försvinner all data vid varje uppdatering)*: högerklicka på tjänsten i projektvyn (eller tryck ⌘K / Ctrl+K) och välj **Volume**. Ange sökvägen **`/data`**.
+3. **Sätt porten:** öppna tjänsten → **Variables** → **New Variable**: `PORT` = `3000`.
+4. **Skapa en adress:** tjänsten → **Settings → Networking → Generate Domain**. Ange port **3000** om du får frågan. Du får en adress som slutar på `.up.railway.app`.
+5. **Öppna adressen direkt** och skapa ditt admin-konto (se steg 3 nedan).
+6. *(Rekommenderas)* Tjänsten → **Settings** → slå på **Wait for CI**. Då publiceras en ny version bara om de automatiska testerna går igenom.
 
-Heter din Fly-organisation något annat än `personal`: lägg till en *variabel* (inte secret) `FLY_ORG` med organisationens namn under samma meny i GitHub.
+Ha bara **en** instans av tjänsten (inga replicas) – datan ligger på en volym som bara en instans kan använda.
 
 ## Uppdateringar
 
 - **Rutiner, personal och meddelanden** ändrar du när som helst under Admin i appen. Det syns direkt – ingen uppdatering behövs.
-- **Ändringar i själva appen** (nya funktioner, ny design): när koden i grenen `main` på GitHub ändras körs testerna och appen publiceras om automatiskt på några minuter. All data ligger kvar på disken. Går testerna inte igenom publiceras ingenting, och den gamla versionen fortsätter att fungera.
-- Under fliken **Actions** på GitHub ser du varje publicering och om den lyckades.
+- **Ändringar i själva appen** (nya funktioner, ny design): när koden i grenen `main` på GitHub ändras bygger Railway om appen och publicerar den automatiskt på några minuter. All data ligger kvar på volymen. Appen kan vara nere en kort stund medan den startar om.
+- Med **Wait for CI** påslaget väntar Railway på testerna (fliken **Actions** på GitHub). Går de inte igenom publiceras ingenting, och den gamla versionen fortsätter att fungera.
+- Under **Deployments** i Railway ser du varje publicering och om den lyckades.
 
 ## Kom igång på en annan tjänst
 
@@ -43,7 +46,7 @@ Appen behöver ligga på en server som är nåbar från internet, så att person
 Skapa ett privat repo på github.com och ladda upp alla filer i den här mappen.
 
 ### Steg 2 – Skapa tjänsten
-Välj en tjänst som kan bygga från GitHub med en Dockerfile, till exempel Railway, Render eller Fly.io. Gemensamt för alla:
+Välj en tjänst som kan bygga från GitHub med en Dockerfile, till exempel Railway (se ovan), Render eller Fly.io. Gemensamt för alla:
 
 1. Skapa en ny tjänst/app från ditt GitHub-repo. Dockerfilen hittas automatiskt.
 2. Lägg till en **volym/disk** och montera den på sökvägen **`/data`**. *Viktigt – annars försvinner datan vid varje omstart.*
@@ -111,9 +114,8 @@ All data ligger i `/data/db.json` (eller `data/db.json` lokalt). Varje dag spara
 server.js        Servern (API, inloggning, live-uppdateringar, lagring)
 public/          Appen som visas i webbläsaren
 test/            Automatiska tester (npm test)
-Dockerfile       För molntjänster och egen server
-fly.toml         Inställningar för Fly.io
-.github/         Automatisk publicering till Fly.io (GitHub Actions)
+Dockerfile       För Railway, andra molntjänster och egen server
+.github/         Kör testerna automatiskt vid varje ändring (GitHub Actions)
 ```
 
 Typsnitten (Barlow) ligger med i appen och används under SIL Open Font License, se `public/fonts/OFL-LICENSE.txt`.

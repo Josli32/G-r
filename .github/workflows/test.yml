@@ -1,0 +1,19 @@
+name: Testa
+
+# Kör de automatiska testerna vid varje ändring. Med "Wait for CI" påslaget i Railway
+# publiceras bara versioner där testerna går igenom.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Testa
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
