@@ -69,11 +69,13 @@
 <main id="v-prep" class="wrap" hidden>
   <h1 id="pTitle">Prep</h1>
   <p id="pSub" class="sub"></p>
+  <button id="pPick" class="btn pri pick" type="button" hidden>Välj prep från listan</button>
   <form id="pForm" class="padd" autocomplete="off">
     <input id="pText" maxlength="80" placeholder="Vad ska preppas? T.ex. Skär lök" aria-label="Vad ska preppas?">
     <input id="pQty" maxlength="30" placeholder="Mängd" aria-label="Mängd (valfritt)">
-    <button class="btn pri">Lägg till</button>
+    <button class="btn pri" id="pAddBtn">Lägg till</button>
   </form>
+  <p id="pHint" class="note" hidden>Tips: lägg upp de vanligaste prepparna under Admin → Prep-listan, så kan alla välja dem härifrån.</p>
   <ul id="plist" class="list"></ul>
   <h2 id="pDoneH" hidden>Klart idag</h2>
   <ul id="pdone" class="list" hidden></ul>
@@ -104,6 +106,9 @@
       <div class="rowh"><h2>Kylar och frysar</h2><button id="newUnit" class="btn pri" type="button">Ny kyl/frys</button></div>
       <p class="note">Personalen mäter varje kyl och frys en gång om dagen under fliken Temp. <a href="/api/temps.csv" download>Ladda ner temperaturloggen</a> (för Excel).</p>
       <table class="stack"><thead><tr><th>Namn</th><th>Gräns</th><th>Senast</th><th class="num">Kollad 30 d</th><th></th></tr></thead><tbody id="ubody"></tbody></table>
+      <div class="rowh"><h2>Prep-listan</h2><button id="newPI" class="btn pri" type="button">Ny prep</button></div>
+      <p class="note">Det här kan personalen välja från under fliken Prep.</p>
+      <table class="pitab"><thead><tr><th>Prep</th><th></th></tr></thead><tbody id="pibody"></tbody></table>
       <div class="rowh"><h2>Personal</h2><button id="newStaff" class="btn pri" type="button">Ny person</button></div>
       <p class="note">Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.</p>
       <table class="stack"><thead><tr><th>Namn</th><th>Roll</th><th class="num">Avbockat 30 d</th><th></th></tr></thead><tbody id="sbody"></tbody></table>
@@ -167,6 +172,26 @@
     <label>Åtgärd<textarea id="tdNote" rows="3" maxlength="300" placeholder="T.ex. Stängde dörren ordentligt, flyttade varorna till kylrummet. Mäter igen om en timme."></textarea></label>
     <p id="tdErr" class="err" role="alert" hidden></p>
     <div class="frow"><button class="btn pri">Spara åtgärd</button><button type="button" class="btn" id="tdLater">Senare</button><button type="button" class="btn danger" id="tdUndo">Fel värde – ta bort</button></div>
+  </form>
+</dialog>
+<dialog id="pkdlg" aria-labelledby="pkTitle">
+  <form id="pkf" class="fm">
+    <h2 id="pkTitle" tabindex="-1" autofocus>Välj prep</h2>
+    <input id="pkSearch" type="search" placeholder="Sök" aria-label="Sök i prep-listan" autocomplete="off">
+    <div id="pkList" class="pk"></div>
+    <div class="frow"><button class="btn pri" id="pkAdd" disabled>Lägg till</button><button type="button" class="btn" id="pkCancel">Avbryt</button></div>
+  </form>
+</dialog>
+<dialog id="pidlg" aria-labelledby="piTitle">
+  <form id="pif" class="fm">
+    <h2 id="piTitle">Ny prep</h2>
+    <label id="piNamesW">Namn – en per rad om du vill lägga till flera<textarea id="piNames" rows="5" maxlength="6000" placeholder="Skär lök&#10;Koka kycklingfond&#10;Picka persilja"></textarea></label>
+    <label id="piNameW">Namn<input id="piName" maxlength="60" autocomplete="off"></label>
+    <label>Kategori (valfritt)<input id="piCat" list="pcatList" maxlength="30" autocomplete="off" placeholder="T.ex. Grönsaker eller Såser"></label>
+    <datalist id="pcatList"></datalist>
+    <label>Standardmängd (valfritt)<input id="piQty" maxlength="30" autocomplete="off" placeholder="T.ex. 2 kg"></label>
+    <p id="piErr" class="err" role="alert" hidden></p>
+    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="piCancel">Avbryt</button><button type="button" class="btn danger" id="piDel">Ta bort</button></div>
   </form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

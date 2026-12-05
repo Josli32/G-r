@@ -175,6 +175,42 @@ test('prep: alla kan lägga till, bocka av och ta bort', async () => {
   assert.equal((await bo('GET', `/api/prep/${fond}`)).status, 404);
 });
 
+test('prep-listan: admin lägger upp förval, personalen lägger till flera på en gång', async () => {
+  const boss = client(), bo = client();
+  assert.equal((await boss('POST', '/api/login', { code: '1234' })).status, 200);
+  assert.equal((await bo('POST', '/api/login', { code: '3141' })).status, 200);
+
+  assert.equal((await bo('POST', '/api/prep-items', { name: 'Lök' })).status, 403, 'bara admin ändrar prep-listan');
+  let r = await boss('POST', '/api/prep-items', { names: ['Skär lök', ' Picka   persilja ', '', 'skär LÖK'], category: 'Grönsaker', qty: '2 kg' });
+  assert.equal(r.status, 200); assert.equal(r.json.items.length, 2); assert.equal(r.json.skipped, 1, 'dubbletter hoppas över');
+  assert.equal(r.json.items[1].name, 'Picka persilja');
+  const [lok, persilja] = r.json.items.map((x) => x.id);
+  assert.equal((await boss('POST', '/api/prep-items', { name: 'Skär lök' })).status, 409);
+  r = await boss('POST', '/api/prep-items', { name: 'Koka fond' });
+  const fond = r.json.items[0].id;
+  assert.equal(r.json.items[0].category, undefined);
+
+  assert.equal((await boss('PUT', `/api/prep-items/${fond}`, { name: 'Picka persilja' })).status, 409, 'namn måste vara unika');
+  assert.equal((await boss('PUT', `/api/prep-items/${fond}`, { name: 'Koka kycklingfond', category: 'Såser', qty: '10 l' })).status, 200);
+  assert.equal((await boss('PUT', `/api/prep-items/${persilja}`, { qty: '' })).status, 200);
+  r = await bo('GET', '/api/state');
+  assert.deepEqual(r.json.prepItems.map((x) => [x.name, x.category, x.qty]),
+    [['Skär lök', 'Grönsaker', '2 kg'], ['Picka persilja', 'Grönsaker', undefined], ['Koka kycklingfond', 'Såser', '10 l']]);
+
+  const before = r.json.prep.length;
+  r = await bo('POST', '/api/prep', { items: [{ text: 'Skär lök', qty: '3 kg' }, { text: 'Koka kycklingfond', qty: '' }, { text: '' }] });
+  assert.equal(r.status, 200); assert.equal(r.json.items.length, 2);
+  r = await bo('GET', '/api/state');
+  assert.equal(r.json.prep.length, before + 2);
+  assert.ok(r.json.prep.some((x) => x.text === 'Skär lök' && x.qty === '3 kg' && x.by === 'Bo'));
+
+  assert.equal((await boss('DELETE', `/api/prep-items/${lok}`)).status, 200);
+  assert.equal((await bo('GET', '/api/state')).json.prepItems.length, 2);
+  assert.equal((await boss('POST', `/api/prep-items/${lok}/restore`)).status, 200);
+  assert.equal((await bo('GET', '/api/state')).json.prepItems.length, 3);
+  assert.equal((await boss('POST', `/api/prep-items/${lok}/restore`)).status, 404, 'finns redan');
+});
+
 test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', async () => {
   const start = async (env) => {
     const port = await freePort(), url = `http://127.0.0.1:${port}`;

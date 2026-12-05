@@ -19,6 +19,7 @@ const HISTORY_CAP = 400;          // max sparade avbockningar per rutin
 const STATE_HISTORY_DAYS = 40;    // hur långt bak appen hämtar historik (CSV-exporten tar allt)
 const BACKUP_DAYS = 30;
 const PREP_CAP = 300;             // max antal saker på preplistan
+const PREP_ITEMS_CAP = 500;       // max antal förval i prep-listan (admin)
 const TEMP_CAP = 1000;            // max sparade temperaturmätningar per kyl/frys
 const KINDS = { kyl: 8, frys: -18 }; // standardgräns: högsta tillåtna temperatur i °C
 
@@ -37,7 +38,7 @@ const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const newId = () => crypto.randomBytes(6).toString('base64url');
 
 // ---------- Databas (en JSON-fil) ----------
-const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, units: [], temps: {}, prep: [], board: { text: '', at: null, by: '' }, sessions: {} });
+const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, units: [], temps: {}, prep: [], prepItems: [], board: { text: '', at: null, by: '' }, sessions: {} });
 let db;
 try { db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
 catch (e) {
@@ -54,6 +55,7 @@ function persist() {
   for (const [k, s] of Object.entries(db.sessions)) if (s.exp < now) delete db.sessions[k];
   const purgeBefore = now - 14 * 864e5;
   db.tasks = db.tasks.filter((t) => !t.deletedAt || Date.parse(t.deletedAt) > purgeBefore);
+  db.prepItems = db.prepItems.filter((x) => !x.deletedAt || Date.parse(x.deletedAt) > purgeBefore);
   db.prep = db.prep.filter((x) => !(x.deletedAt && now - Date.parse(x.deletedAt) > 864e5) && !doneBeforeToday(x));
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -80,6 +82,7 @@ setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 25000).un
 // ---------- Hjälpare ----------
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
+const oneLine = (v, max) => str(String(v ?? '').replace(/\s+/g, ' '), max);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function sendJson(res, status, obj) {
@@ -205,7 +208,8 @@ function stateFor(user) {
     if (recent.length) temps[u.id] = recent;
   }
   const prep = db.prep.filter((x) => !x.deletedAt && !doneBeforeToday(x));
-  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, units, temps, prep, board: db.board, now: new Date().toISOString(),
+  const prepItems = db.prepItems.filter((x) => !x.deletedAt);
+  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, units, temps, prep, prepItems, board: db.board, now: new Date().toISOString(),
     ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}) };
 }
 
@@ -344,12 +348,15 @@ async function api(req, res, url) {
   }
 
   // Prep – en gemensam lista som alla kan lägga till i, bocka av och ta bort från
-  if (p === '/api/prep' && method === 'POST') {
-    const b = await readJson(req), text = str(b.text, 80), qty = str(b.qty, 30);
-    if (!text) throw new HttpError(400, 'Skriv vad som ska preppas.');
-    if (db.prep.filter((x) => !x.deletedAt && !doneBeforeToday(x)).length >= PREP_CAP) throw new HttpError(400, 'Preplistan är full. Ta bort sådant som är klart först.');
-    const x = { id: newId(), text, ...(qty ? { qty } : {}), at: new Date().toISOString(), sid: me.id, by: me.name };
-    db.prep.push(x); commit(); return sendJson(res, 200, { item: x });
+  if (p === '/api/prep' && method === 'POST') { // en sak ({ text, qty }) eller flera ({ items: [...] }) på en gång
+    const b = await readJson(req);
+    const list = (Array.isArray(b.items) ? b.items.slice(0, 100) : [b])
+      .map((y) => ({ text: oneLine(y?.text, 80), qty: oneLine(y?.qty, 30) })).filter((y) => y.text);
+    if (!list.length) throw new HttpError(400, 'Skriv vad som ska preppas.');
+    if (db.prep.filter((x) => !x.deletedAt && !doneBeforeToday(x)).length + list.length > PREP_CAP) throw new HttpError(400, 'Preplistan är full. Ta bort sådant som är klart först.');
+    const at = new Date().toISOString();
+    const items = list.map(({ text, qty }) => ({ id: newId(), text, ...(qty ? { qty } : {}), at, sid: me.id, by: me.name }));
+    db.prep.push(...items); commit(); return sendJson(res, 200, { item: items[0], items });
   }
   if ((m = p.match(/^\/api\/prep\/([\w-]+)(?:\/(done|undo|restore))?$/)) && ((method === 'POST' && m[2]) || (method === 'DELETE' && !m[2]))) {
     const x = db.prep.find((y) => y.id === m[1]), action = m[2] || 'delete';
@@ -358,6 +365,40 @@ async function api(req, res, url) {
     else if (action === 'undo') delete x.done;
     else if (action === 'restore') delete x.deletedAt;
     else x.deletedAt = new Date().toISOString();
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+
+  // Prep-listan (förval som admin lägger upp och personalen väljer från)
+  if (p === '/api/prep-items' && method === 'POST') {
+    needAdmin();
+    const b = await readJson(req), category = oneLine(b.category, 30), qty = oneLine(b.qty, 30);
+    const names = (Array.isArray(b.names) ? b.names.slice(0, 200) : [b.name]).map((n) => oneLine(n, 60)).filter(Boolean);
+    if (!names.length) throw new HttpError(400, 'Skriv ett namn.');
+    const live = db.prepItems.filter((x) => !x.deletedAt), have = new Set(live.map((x) => x.name.toLowerCase()));
+    const now = new Date().toISOString(), items = [];
+    for (const name of names) {
+      if (have.has(name.toLowerCase())) continue;
+      have.add(name.toLowerCase());
+      items.push({ id: newId(), name, ...(category ? { category } : {}), ...(qty ? { qty } : {}), created: now });
+    }
+    if (!items.length) throw new HttpError(409, names.length === 1 ? 'Den finns redan i prep-listan.' : 'Alla finns redan i prep-listan.');
+    if (live.length + items.length > PREP_ITEMS_CAP) throw new HttpError(400, 'Prep-listan är full.');
+    db.prepItems.push(...items); commit(); return sendJson(res, 200, { items, skipped: names.length - items.length });
+  }
+  if ((m = p.match(/^\/api\/prep-items\/([\w-]+)(\/restore)?$/)) && ((method === 'POST' && m[2]) || ((method === 'PUT' || method === 'DELETE') && !m[2]))) {
+    needAdmin();
+    const x = db.prepItems.find((y) => y.id === m[1] && (m[2] ? y.deletedAt : !y.deletedAt));
+    if (!x) throw new HttpError(404, 'Den finns inte i prep-listan längre.');
+    if (m[2]) delete x.deletedAt;
+    else if (method === 'DELETE') x.deletedAt = new Date().toISOString();
+    else {
+      const b = await readJson(req), name = 'name' in b ? oneLine(b.name, 60) : x.name;
+      if (!name) throw new HttpError(400, 'Skriv ett namn.');
+      if (db.prepItems.some((y) => y !== x && !y.deletedAt && y.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, 'Det finns redan en prep med det namnet.');
+      x.name = name;
+      for (const k of ['category', 'qty']) if (k in b) { const v = oneLine(b[k], 30); if (v) x[k] = v; else delete x[k]; }
+      x.updated = new Date().toISOString();
+    }
     commit(); return sendJson(res, 200, { ok: true });
   }
 
