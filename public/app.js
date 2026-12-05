@@ -19,9 +19,9 @@ const ordn = (n) => { const a = n % 10, b = n % 100; return n + ((a === 1 || a =
 const rel = (d) => { const t = today(), x = sod(d); return +x === +t ? 'idag ' + hm(d) : +x === +addD(t, -1) ? 'igår ' + hm(d) : fmt(d); };
 const sv = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'sv');
 const CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const VIEWS = ['login', 'setup', 'idag', 'rutiner', 'temp', 'admin'];
+const VIEWS = ['login', 'setup', 'idag', 'prep', 'rutiner', 'temp', 'admin'];
 
-let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, me = null, noVolume = false, setupMode = false, ready = false;
+let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, prep = [], me = null, noVolume = false, setupMode = false, ready = false;
 let editing = null, editingS = null, editingU = null, fixing = null, pin = '', pinBusy = false, delArmed = false;
 const fresh = new Set(), busy = new Set(), openSet = new Set(), reopen = new Set();
 const isAdmin = () => me?.role === 'admin';
@@ -52,7 +52,7 @@ async function load() {
   loading = true;
   try {
     const s = await api('GET', '/api/state');
-    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; units = s.units || []; temps = s.temps || {}; noVolume = !!s.noVolume;
+    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; units = s.units || []; temps = s.temps || {}; prep = s.prep || []; noVolume = !!s.noVolume;
     setStatus(''); render(); route();
   } catch (e) { if (e.status !== 401) setStatus(e.message); }
   finally { loading = false; if (again) { again = false; load(); } }
@@ -70,7 +70,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 setInterval(() => { if (!document.hidden && me) load(); }, 60000);
 
 function signedOut(msg) {
-  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; units = []; temps = {}; noVolume = false; pin = '';
+  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; units = []; temps = {}; prep = []; noVolume = false; pin = '';
   for (const d of [$('#dlg'), $('#sdlg'), $('#udlg'), $('#tdlg')]) if (d.open) d.close();
   render(); route(); if (msg) toast(msg);
 }
@@ -201,6 +201,25 @@ function renderAdmin() {
   $('#zoneList').innerHTML = [...new Set([...ZONES, ...tasks.map((t) => t.zone).filter(Boolean)])].map((z) => `<option value="${esc(z)}">`).join('');
   if (document.activeElement !== $('#msgIn') && !$('#msgIn').dataset.dirty) $('#msgIn').value = board?.text || '';
 }
+// ---------- Prep ----------
+const XICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+function prow(x) {
+  const d = !!x.done, who = d ? x.done.by : x.by;
+  const meta = d ? `Klar ${hm(new Date(x.done.at))}${who ? ' · ' + who : ''}` : `${who ? who + ', ' : ''}${rel(new Date(x.at))}`;
+  return `<li class="it pr${d ? ' done' : ''}${fresh.has('p' + x.id) ? ' new' : ''}">`
+    + `<button class="ck" type="button" data-p${d ? 'undo' : 'done'}="${esc(x.id)}" aria-label="${d ? 'Ångra' : 'Klart'}: ${esc(x.text)}"><i>${CHECK}</i></button>`
+    + `<div class="pt"><b>${esc(x.text)}${x.qty ? `<span class="pq">${esc(x.qty)}</span>` : ''}</b><small>${esc(meta)}</small></div>`
+    + `<button class="px" type="button" data-pdel="${esc(x.id)}" aria-label="Ta bort: ${esc(x.text)}">${XICON}</button></li>`;
+}
+function renderPrep() {
+  const open = prep.filter((x) => !x.done).sort((a, b) => new Date(a.at) - new Date(b.at));
+  const dn = prep.filter((x) => x.done).sort((a, b) => new Date(b.done.at) - new Date(a.done.at));
+  $('#pTitle').textContent = open.length ? `${open.length} att preppa` : 'Inget att preppa';
+  $('#pSub').textContent = (dn.length ? `${dn.length} klart idag · ` : '') + 'Alla kan lägga till, bocka av och ta bort.';
+  $('#plist').innerHTML = open.map(prow).join('') || `<li class="empty">${dn.length ? 'Allt är preppat.' : 'Listan är tom. Skriv in det som ska preppas ovan.'}</li>`;
+  $('#pDoneH').hidden = $('#pdone').hidden = !dn.length; $('#pdone').innerHTML = dn.map(prow).join('');
+}
+
 // ---------- Temperaturer ----------
 const KIND = { kyl: 'Kyl', frys: 'Frys' };
 const tf = (v, plus) => (v < 0 ? '−' : plus && v > 0 ? '+' : '') + Math.abs(v).toLocaleString('sv-SE', { maximumFractionDigits: 1 }) + ' °C';
@@ -286,14 +305,14 @@ function renderUnitsAdmin() {
 }
 
 function render() {
-  if (me) { renderIdag(); renderNudge(); renderRutiner(); renderTemp(); if (isAdmin()) renderUnitsAdmin(); renderAdmin(); }
+  if (me) { renderIdag(); renderNudge(); renderPrep(); renderRutiner(); renderTemp(); if (isAdmin()) renderUnitsAdmin(); renderAdmin(); }
   $('#warn').hidden = !(me && isAdmin() && noVolume);
   $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#navTemp').hidden = !(units.length || isAdmin()); $('#nav').hidden = !me;
 }
 function route() {
   if (!ready) { for (const k of VIEWS) $('#v-' + k).hidden = true; return; }
   let v = location.hash.slice(1);
-  if (!['idag', 'rutiner', 'temp', 'admin'].includes(v)) v = 'idag';
+  if (!['idag', 'prep', 'rutiner', 'temp', 'admin'].includes(v)) v = 'idag';
   if (!me) v = setupMode ? 'setup' : 'login';
   else if (v === 'admin' && !isAdmin()) v = 'idag';
   for (const k of VIEWS) $('#v-' + k).hidden = k !== v;
@@ -432,6 +451,34 @@ $('#msgClear').onclick = async () => {
   $('#msgIn').value = '';
   if (await act('PUT', '/api/board', { text: '' }, 'Meddelandet är borttaget')) delete $('#msgIn').dataset.dirty;
 };
+
+// ---------- Prep: händelser ----------
+const pUrl = (id, a) => `/api/prep/${encodeURIComponent(id)}` + (a ? '/' + a : '');
+$('#pForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('#pText').value.trim(), qty = $('#pQty').value.trim();
+  if (!text) { toast('Skriv vad som ska preppas.'); $('#pText').focus(); return; }
+  if ($('#pForm').dataset.busy) return; $('#pForm').dataset.busy = '1';
+  try {
+    const r = await api('POST', '/api/prep', { text, qty });
+    $('#pText').value = ''; $('#pQty').value = ''; $('#pText').focus();
+    fresh.add('p' + r.item.id); setTimeout(() => fresh.delete('p' + r.item.id), 1200);
+    prep.push(r.item); render();
+  } catch (err) { if (err.status !== 401) toast(err.message); }
+  finally { delete $('#pForm').dataset.busy; load(); }
+});
+$('#v-prep').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-pdone],button[data-pundo],button[data-pdel]'); if (!b || !me) return;
+  const d = b.dataset, id = d.pdone || d.pundo || d.pdel, x = prep.find((y) => y.id === id); if (!x || busy.has('p' + id)) return;
+  busy.add('p' + id);
+  if (d.pdone) { x.done = { at: new Date().toISOString(), sid: me.id, by: me.name }; fresh.add('p' + id); setTimeout(() => fresh.delete('p' + id), 1200); render(); await act('POST', pUrl(id, 'done')); }
+  else if (d.pundo) { delete x.done; render(); await act('POST', pUrl(id, 'undo')); }
+  else {
+    prep = prep.filter((y) => y !== x); render();
+    if (await act('DELETE', pUrl(id))) toast(`”${x.text}” är borttagen`, 'Ångra', () => act('POST', pUrl(id, 'restore'), undefined, 'Tillbaka på listan'));
+  }
+  busy.delete('p' + id);
+});
 
 // ---------- Temperaturer: mätning ----------
 const tUrl = (uid, rid) => `/api/units/${encodeURIComponent(uid)}/temps` + (rid ? '/' + encodeURIComponent(rid) : '');

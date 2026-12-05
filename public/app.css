@@ -2,7 +2,7 @@
    IDEA: the laminated cleaning checklist on the kitchen wall, now in everyone's pocket.
    PICTURE: today's checklist itself: big tick boxes, overdue lines flagged red, done lines inked blue.
    COLOUR and TYPE: steel grey ground, white list paper, blue ink for ticks and actions, tomato red only for overdue; Barlow Condensed + Barlow.
-   LAYOUT: dark top bar with who is signed in; tabs Idag / Rutiner / Temp / Admin; one 760px column of lists; admin widens to two columns. */
+   LAYOUT: dark top bar with who is signed in; tabs Idag / Prep / Rutiner / Temp / Admin; one 760px column of lists; admin widens to two columns. */
 @font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(/fonts/barlow-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(/fonts/barlow-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(/fonts/barlow-latin-600-normal.woff2) format('woff2')}
@@ -82,6 +82,17 @@ summary::-webkit-details-marker{display:none}
 .tnudge svg{flex:none;color:var(--blue)}.tnudge.bad,.tnudge.bad svg{color:var(--red)}
 .tnudge::after{content:"";flex:none;margin-left:auto;width:9px;height:9px;border-right:2px solid var(--mut);border-top:2px solid var(--mut);transform:rotate(45deg)}
 .tlist{margin-top:22px}
+.padd{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 16px}
+.padd #pText{flex:1 1 100%;font-size:18px}.padd #pQty{flex:1 1 6em;width:auto}.padd .btn{flex:none}
+@media(min-width:601px){.padd #pText{flex:3 1 14em}}
+.it.pr{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.pt{padding:9px 0;min-height:52px}
+.pt b{display:block;font-weight:600;font-size:18px;line-height:1.3;overflow-wrap:anywhere}
+.it.pr.done .pt b{color:var(--mut);text-decoration:line-through;text-decoration-thickness:1.5px}
+.it.pr.done .pt small{color:var(--blue);font-weight:500}
+.pq{display:inline-block;margin-left:8px;padding:0 8px;border-radius:6px;background:var(--bluebg);color:var(--blue);font-size:15px;font-weight:600;line-height:1.6;vertical-align:1px;text-decoration:none}
+.px{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;color:var(--mut);border-radius:8px;cursor:pointer;padding:0}
+.px:hover{color:var(--red)}
 .tu{padding:12px 14px 14px 16px;border-bottom:1px solid var(--line)}
 .tuh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .tn b{display:block;font-weight:600;font-size:18px;line-height:1.3;overflow-wrap:anywhere}
@@ -144,6 +155,6 @@ fieldset{border:0;padding:0;margin:0}legend{font-weight:600;font-size:15px;margi
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,calc(100% + 60px));visibility:hidden;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 24px);background:var(--bar);color:#f1f4f6;padding:8px 10px 8px 18px;border-radius:10px;box-shadow:0 10px 30px #0005;transition:transform .25s,visibility .25s;z-index:20}
 .toast.on{transform:translate(-50%,0);visibility:visible}.toast .btn{background:transparent;color:#fff;border-color:#ffffff55}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){nav{order:3;width:100%}nav a{flex:1;padding:0 8px}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fg:nth-child(3){border-left:0;padding-left:0}.acts{text-align:start}.acts .btn{margin:2px 6px 2px 0}.who span{display:none}
+@media(max-width:600px){nav{order:3;width:100%}nav a{flex:1;padding:0 4px;font-size:16px}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fg:nth-child(3){border-left:0;padding-left:0}.acts{text-align:start}.acts .btn{margin:2px 6px 2px 0}.who span{display:none}
   table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){.it.new .ck i,.dots.bad{animation:none}.prog i,.toast{transition:none}}

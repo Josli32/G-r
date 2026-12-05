@@ -18,6 +18,7 @@ const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 180;
 const HISTORY_CAP = 400;          // max sparade avbockningar per rutin
 const STATE_HISTORY_DAYS = 40;    // hur långt bak appen hämtar historik (CSV-exporten tar allt)
 const BACKUP_DAYS = 30;
+const PREP_CAP = 300;             // max antal saker på preplistan
 const TEMP_CAP = 1000;            // max sparade temperaturmätningar per kyl/frys
 const KINDS = { kyl: 8, frys: -18 }; // standardgräns: högsta tillåtna temperatur i °C
 
@@ -36,7 +37,7 @@ const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const newId = () => crypto.randomBytes(6).toString('base64url');
 
 // ---------- Databas (en JSON-fil) ----------
-const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, units: [], temps: {}, board: { text: '', at: null, by: '' }, sessions: {} });
+const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, units: [], temps: {}, prep: [], board: { text: '', at: null, by: '' }, sessions: {} });
 let db;
 try { db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
 catch (e) {
@@ -45,6 +46,7 @@ catch (e) {
 }
 
 const localDay = (d) => d.toLocaleDateString('sv-SE'); // ÅÅÅÅ-MM-DD i serverns tidszon (TZ)
+const doneBeforeToday = (x) => !!x.done && localDay(new Date(x.done.at)) < localDay(new Date()); // avbockad prep försvinner nästa dag
 let rev = 0;
 
 function persist() {
@@ -52,6 +54,7 @@ function persist() {
   for (const [k, s] of Object.entries(db.sessions)) if (s.exp < now) delete db.sessions[k];
   const purgeBefore = now - 14 * 864e5;
   db.tasks = db.tasks.filter((t) => !t.deletedAt || Date.parse(t.deletedAt) > purgeBefore);
+  db.prep = db.prep.filter((x) => !(x.deletedAt && now - Date.parse(x.deletedAt) > 864e5) && !doneBeforeToday(x));
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
   fs.renameSync(tmp, DB_FILE);
@@ -201,7 +204,8 @@ function stateFor(user) {
     if (h.length && !recent.length) recent.push(h[h.length - 1]);
     if (recent.length) temps[u.id] = recent;
   }
-  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, units, temps, board: db.board, now: new Date().toISOString(),
+  const prep = db.prep.filter((x) => !x.deletedAt && !doneBeforeToday(x));
+  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, units, temps, prep, board: db.board, now: new Date().toISOString(),
     ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}) };
 }
 
@@ -336,6 +340,24 @@ async function api(req, res, url) {
       if (b.code) { u.codeHash = checkCode(b.code, u.id); dropSessions(u.id, u.id === me.id ? a.key : undefined); }
       u.name = name; u.role = role;
     }
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+
+  // Prep – en gemensam lista som alla kan lägga till i, bocka av och ta bort från
+  if (p === '/api/prep' && method === 'POST') {
+    const b = await readJson(req), text = str(b.text, 80), qty = str(b.qty, 30);
+    if (!text) throw new HttpError(400, 'Skriv vad som ska preppas.');
+    if (db.prep.filter((x) => !x.deletedAt && !doneBeforeToday(x)).length >= PREP_CAP) throw new HttpError(400, 'Preplistan är full. Ta bort sådant som är klart först.');
+    const x = { id: newId(), text, ...(qty ? { qty } : {}), at: new Date().toISOString(), sid: me.id, by: me.name };
+    db.prep.push(x); commit(); return sendJson(res, 200, { item: x });
+  }
+  if ((m = p.match(/^\/api\/prep\/([\w-]+)(?:\/(done|undo|restore))?$/)) && ((method === 'POST' && m[2]) || (method === 'DELETE' && !m[2]))) {
+    const x = db.prep.find((y) => y.id === m[1]), action = m[2] || 'delete';
+    if (!x || (action !== 'restore' && x.deletedAt)) throw new HttpError(404, 'Det finns inte på listan längre.');
+    if (action === 'done') x.done = { at: new Date().toISOString(), sid: me.id, by: me.name };
+    else if (action === 'undo') delete x.done;
+    else if (action === 'restore') delete x.deletedAt;
+    else x.deletedAt = new Date().toISOString();
     commit(); return sendJson(res, 200, { ok: true });
   }
 

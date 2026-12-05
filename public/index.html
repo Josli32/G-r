@@ -19,7 +19,7 @@
 <header class="top"><div class="tin">
   <div class="brand"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="18" rx="2.5"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14.5 9.5H17M14.5 15.5H17"/></svg>Gör</div>
   <div class="who" id="who" hidden><span>Inloggad:</span><b id="whoName"></b><button type="button" id="logout">Logga ut</button></div>
-  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#temp" data-v="temp" id="navTemp" hidden>Temp</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
+  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#prep" data-v="prep">Prep</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#temp" data-v="temp" id="navTemp" hidden>Temp</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
 </div></header>
 <p id="warn" class="warnbar" role="alert" hidden><b>Datan sparas inte.</b> Ingen volym är kopplad till appen i Railway, så allt du lägger in försvinner vid nästa uppdatering eller omstart. Lägg till en volym på tjänsten i Railway.</p>
 <p id="status" class="status" role="status">Hämtar…</p>
@@ -64,6 +64,19 @@
   <ul id="doneList" class="list" hidden></ul>
   <h2 id="upH" hidden>Kommande 7 dagar</h2>
   <ul id="up" class="list" hidden></ul>
+</main>
+
+<main id="v-prep" class="wrap" hidden>
+  <h1 id="pTitle">Prep</h1>
+  <p id="pSub" class="sub"></p>
+  <form id="pForm" class="padd" autocomplete="off">
+    <input id="pText" maxlength="80" placeholder="Vad ska preppas? T.ex. Skär lök" aria-label="Vad ska preppas?">
+    <input id="pQty" maxlength="30" placeholder="Mängd" aria-label="Mängd (valfritt)">
+    <button class="btn pri">Lägg till</button>
+  </form>
+  <ul id="plist" class="list"></ul>
+  <h2 id="pDoneH" hidden>Klart idag</h2>
+  <ul id="pdone" class="list" hidden></ul>
 </main>
 
 <main id="v-rutiner" class="wrap" hidden>

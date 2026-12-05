@@ -13,6 +13,7 @@ En enkel webbapp för kökets städrutiner och specialstäd. Personalen öppnar 
 | Vy | Vem | Vad |
 |---|---|---|
 | **Idag** | Alla | Checklista med dagens rutiner. Försenade först, sedan dagens. Tryck på rutan för att bocka av, tryck på rutinen för instruktion. |
+| **Prep** | Alla | Gemensam preplista. Alla kan lägga till (med mängd om man vill), bocka av och ta bort. Avbockat ligger kvar under *Klart idag* och försvinner nästa dag. |
 | **Rutiner** | Alla | Alla rutiner sorterade per zon, med instruktion och när de senast gjordes. |
 | **Temp** | Alla | Temperaturkontroll av kylar och frysar. Skriv in temperaturen och tryck Spara. Är den över gränsen får man skriva vilken åtgärd man gjort. |
 | **Admin** | Admin | Lägg till, ändra, pausa och radera rutiner. Lägg till och ta bort kylar och frysar och deras gränser. Lägg upp personal och koder. Skicka meddelande till alla. Se statistik och ladda ner historik. |

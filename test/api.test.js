@@ -146,6 +146,35 @@ test('temperaturer: kylar och frysar, mätningar, åtgärd och logg', async () =
   assert.equal((await bo('GET', '/api/state')).json.temps[kyl], undefined);
 });
 
+test('prep: alla kan lägga till, bocka av och ta bort', async () => {
+  const bo = client(), eva = client(), stranger = client();
+  assert.equal((await bo('POST', '/api/login', { code: '3141' })).status, 200);
+  assert.equal((await eva('POST', '/api/login', { code: '2718' })).status, 200);
+
+  assert.equal((await stranger('POST', '/api/prep', { text: 'Lök' })).status, 401);
+  assert.equal((await bo('POST', '/api/prep', { text: '  ' })).status, 400, 'tom rad nekas');
+  let r = await bo('POST', '/api/prep', { text: 'Skär lök', qty: '2 kg' });
+  assert.equal(r.status, 200); const lok = r.json.item.id;
+  r = await eva('POST', '/api/prep', { text: 'Koka fond' });
+  const fond = r.json.item.id;
+
+  r = await eva('GET', '/api/state');
+  assert.deepEqual(r.json.prep.map((x) => [x.text, x.qty, x.by]), [['Skär lök', '2 kg', 'Bo'], ['Koka fond', undefined, 'Eva']]);
+
+  assert.equal((await eva('POST', `/api/prep/${lok}/done`)).status, 200, 'vem som helst kan bocka av');
+  r = await bo('GET', '/api/state');
+  assert.equal(r.json.prep.find((x) => x.id === lok).done.by, 'Eva');
+  assert.equal((await bo('POST', `/api/prep/${lok}/undo`)).status, 200);
+  assert.equal((await bo('GET', '/api/state')).json.prep.find((x) => x.id === lok).done, undefined);
+
+  assert.equal((await bo('DELETE', `/api/prep/${fond}`)).status, 200, 'vem som helst kan ta bort');
+  assert.equal((await eva('GET', '/api/state')).json.prep.length, 1);
+  assert.equal((await bo('POST', `/api/prep/${fond}/done`)).status, 404);
+  assert.equal((await bo('POST', `/api/prep/${fond}/restore`)).status, 200, 'borttagning kan ångras');
+  assert.equal((await eva('GET', '/api/state')).json.prep.length, 2);
+  assert.equal((await bo('GET', `/api/prep/${fond}`)).status, 404);
+});
+
 test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', async () => {
   const start = async (env) => {
     const port = await freePort(), url = `http://127.0.0.1:${port}`;
