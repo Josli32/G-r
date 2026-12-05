@@ -18,7 +18,24 @@ En enkel webbapp för kökets städrutiner och specialstäd. Personalen öppnar 
 
 Rutiner kan gälla **varje dag**, **vissa veckodagar**, **en dag i månaden** eller **ett enstaka datum**. En rutin som inte bockats av räknas som försenad tills nästa tillfälle.
 
-## Kom igång
+## Publicera på Fly.io (så är repot uppsatt)
+
+Repot innehåller allt som behövs för Fly.io: `fly.toml` (appen `koksstad-7bs4` i Stockholm, med en disk för datan) och en GitHub Action som publicerar appen automatiskt.
+
+1. **Skapa en nyckel i Fly.io:** i Fly-dashboarden, välj din organisation (oftast *Personal*) i menyn och klicka **Tokens**. Skapa en ny token och kopiera hela texten, inklusive `FlyV1 ` i början.
+2. **Lägg nyckeln i GitHub:** i repot på github.com, gå till **Settings → Secrets and variables → Actions → New repository secret**. Namn: `FLY_API_TOKEN`, värde: nyckeln.
+3. **Publicera:** gå till fliken **Actions**, välj **Publicera på Fly.io** och klicka **Run workflow**. Efter några minuter ligger appen på **https://koksstad-7bs4.fly.dev**.
+4. **Öppna adressen direkt** och skapa ditt admin-konto (se steg 3 nedan).
+
+Heter din Fly-organisation något annat än `personal`: lägg till en *variabel* (inte secret) `FLY_ORG` med organisationens namn under samma meny i GitHub.
+
+## Uppdateringar
+
+- **Rutiner, personal och meddelanden** ändrar du när som helst under Admin i appen. Det syns direkt – ingen uppdatering behövs.
+- **Ändringar i själva appen** (nya funktioner, ny design): när koden i grenen `main` på GitHub ändras körs testerna och appen publiceras om automatiskt på några minuter. All data ligger kvar på disken. Går testerna inte igenom publiceras ingenting, och den gamla versionen fortsätter att fungera.
+- Under fliken **Actions** på GitHub ser du varje publicering och om den lyckades.
+
+## Kom igång på en annan tjänst
 
 Appen behöver ligga på en server som är nåbar från internet, så att personalens telefoner kommer åt den. Det enklaste är en molntjänst som kör Docker och har en **beständig disk** (så att datan inte försvinner vid omstart).
 
@@ -95,6 +112,8 @@ server.js        Servern (API, inloggning, live-uppdateringar, lagring)
 public/          Appen som visas i webbläsaren
 test/            Automatiska tester (npm test)
 Dockerfile       För molntjänster och egen server
+fly.toml         Inställningar för Fly.io
+.github/         Automatisk publicering till Fly.io (GitHub Actions)
 ```
 
 Typsnitten (Barlow) ligger med i appen och används under SIL Open Font License, se `public/fonts/OFL-LICENSE.txt`.
