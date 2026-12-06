@@ -67,6 +67,8 @@ Under **Admin → Personal → Ny person**: skriv namnet. En ledig kod föreslå
 
 Under **Admin → Rutiner → Ny rutin**: namn, zon, hur ofta, instruktion och medel.
 
+Har du redan en veckolista kan du trycka **Importera** och klistra in den: en veckodag per rubrik (Måndag, Tisdag …) med rutinerna under. Rader under *Specialstäd:* hamnar i zonen Specialstäd, övriga i *Veckorutiner*. Text inom parentes blir instruktion, och samma rutin på flera dagar blir en rutin. Du ser en förhandsvisning innan något sparas, och rutiner som redan finns hoppas över.
+
 ### Steg 5 – Dela med personalen
 Skicka adressen till personalen. Be dem lägga appen på hemskärmen:
 - **iPhone:** öppna i Safari → Dela-knappen → *Lägg till på hemskärmen*.

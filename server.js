@@ -311,6 +311,18 @@ async function api(req, res, url) {
     const now = new Date().toISOString(), t = { ...cleanTask(await readJson(req)), id: newId(), created: now, updated: now };
     db.tasks.push(t); commit(); return sendJson(res, 200, { task: t });
   }
+  if (p === '/api/tasks/import' && method === 'POST') { // många rutiner på en gång; sådana som redan finns (samma namn och zon) hoppas över
+    needAdmin();
+    const b = await readJson(req), list = Array.isArray(b.tasks) ? b.tasks.slice(0, 300) : [];
+    if (!list.length) throw new HttpError(400, 'Hittade inga rutiner att importera.');
+    const FIELDS = ['title', 'zone', 'freq', 'days', 'monthday', 'date', 'how', 'gear'];
+    const clean = list.map((x) => cleanTask(Object.fromEntries(FIELDS.filter((k) => x && x[k] !== undefined).map((k) => [k, x[k]]))));
+    const key = (t) => `${t.title}|${t.zone}`.toLowerCase(), have = new Set(db.tasks.filter((t) => !t.deletedAt).map(key));
+    const now = new Date().toISOString(), created = [];
+    for (const t of clean) { if (have.has(key(t))) continue; have.add(key(t)); created.push({ ...t, id: newId(), created: now, updated: now }); }
+    if (created.length) { db.tasks.push(...created); commit(); }
+    return sendJson(res, 200, { created: created.length, skipped: clean.length - created.length });
+  }
   if ((m = p.match(/^\/api\/tasks\/([\w-]+)$/)) && (method === 'PUT' || method === 'DELETE')) {
     needAdmin();
     const i = db.tasks.findIndex((t) => t.id === m[1] && !t.deletedAt);

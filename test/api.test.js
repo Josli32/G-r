@@ -211,6 +211,27 @@ test('prep-listan: admin lägger upp förval, personalen lägger till flera på 
   assert.equal((await boss('POST', `/api/prep-items/${lok}/restore`)).status, 404, 'finns redan');
 });
 
+test('import av rutiner: flera på en gång, dubbletter hoppas över', async () => {
+  const boss = client(), bo = client();
+  assert.equal((await boss('POST', '/api/login', { code: '1234' })).status, 200);
+  assert.equal((await bo('POST', '/api/login', { code: '3141' })).status, 200);
+  const { parseRoutines } = require('../public/parse-routines.js');
+  const { tasks } = parseRoutines(fs.readFileSync(path.join(__dirname, 'fixtures', 'veckorutiner.txt'), 'utf8'));
+
+  assert.equal((await bo('POST', '/api/tasks/import', { tasks })).status, 403, 'bara admin importerar');
+  assert.equal((await boss('POST', '/api/tasks/import', { tasks: [] })).status, 400);
+  assert.equal((await boss('POST', '/api/tasks/import', { tasks: [{ title: 'X', freq: 'weekly', days: [] }] })).status, 400, 'ogiltig rutin stoppar hela importen');
+  const before = (await boss('GET', '/api/state')).json.tasks.length;
+  let r = await boss('POST', '/api/tasks/import', { tasks });
+  assert.equal(r.status, 200); assert.deepEqual(r.json, { created: 20, skipped: 0 });
+  r = await boss('POST', '/api/tasks/import', { tasks });
+  assert.deepEqual(r.json, { created: 0, skipped: 20 }, 'samma import igen skapar inga dubbletter');
+  const st = (await bo('GET', '/api/state')).json.tasks;
+  assert.equal(st.length, before + 20);
+  const t = st.find((x) => x.title === 'Byt ut brödtorn');
+  assert.deepEqual([t.zone, t.freq, t.days], ['Specialstäd', 'weekly', [1, 4, 5]]);
+});
+
 test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', async () => {
   const start = async (env) => {
     const port = await freePort(), url = `http://127.0.0.1:${port}`;

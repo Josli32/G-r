@@ -71,7 +71,7 @@ setInterval(() => { if (!document.hidden && me) load(); }, 60000);
 
 function signedOut(msg) {
   me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; units = []; temps = {}; prep = []; prepItems = []; noVolume = false; pin = '';
-  for (const d of [$('#dlg'), $('#sdlg'), $('#udlg'), $('#tdlg'), $('#pkdlg'), $('#pidlg')]) if (d.open) d.close();
+  for (const d of [$('#dlg'), $('#sdlg'), $('#udlg'), $('#tdlg'), $('#pkdlg'), $('#pidlg'), $('#idlg')]) if (d.open) d.close();
   render(); route(); if (msg) toast(msg);
 }
 async function act(method, url, body, okMsg) {
@@ -421,6 +421,37 @@ $('#fDel').onclick = async () => {
   if (await act('DELETE', `/api/tasks/${encodeURIComponent(id)}`))
     toast(`”${t.title}” raderades`, 'Ångra', () => act('POST', `/api/tasks/${encodeURIComponent(id)}/restore`, undefined, 'Rutinen är återställd'));
 };
+
+// ---------- Importera rutiner (admin) ----------
+const idlg = $('#idlg');
+let parsed = [];
+const tKeyOf = (t) => `${t.title}|${t.zone}`.toLowerCase();
+function preview() {
+  const r = window.parseRoutines($('#iText').value), have = new Set(tasks.map(tKeyOf));
+  parsed = r.tasks; const newOnes = parsed.filter((t) => !have.has(tKeyOf(t)));
+  const zones = [...new Set(parsed.map((t) => t.zone))];
+  $('#iPrev').hidden = !parsed.length && !r.ignored.length;
+  $('#iText').rows = $('#iPrev').hidden ? 9 : 3; // gör plats för förhandsvisningen så att knappen syns
+  $('#iPrev').innerHTML = (parsed.length ? `<p>${parsed.length} ${parsed.length === 1 ? 'rutin' : 'rutiner'} hittades`
+      + (parsed.length - newOnes.length ? ` – ${parsed.length - newOnes.length} finns redan och hoppas över` : '') + '</p>' : '')
+    + zones.map((z) => `<div class="izh">${esc(z)}</div><ul>${parsed.filter((t) => t.zone === z).map((t) => `<li class="${have.has(tKeyOf(t)) ? 'dup' : ''}">`
+      + `<b>${esc(t.title)}</b><small>${esc(when(t))}${have.has(tKeyOf(t)) ? ' · finns redan' : ''}</small>${t.how ? `<small>${esc(t.how)}</small>` : ''}</li>`).join('')}</ul>`).join('')
+    + (r.ignored.length ? `<p class="warn">Hoppas över (står före första veckodagen): ${esc(r.ignored.join(' / '))}</p>` : '');
+  $('#iGo').disabled = !newOnes.length;
+  $('#iGo').textContent = newOnes.length ? `Importera ${newOnes.length} ${newOnes.length === 1 ? 'rutin' : 'rutiner'}` : 'Importera';
+}
+$('#impBtn').onclick = () => { $('#iText').value = ''; $('#iErr').hidden = true; preview(); show(idlg); $('#iText').focus(); };
+$('#iCancel').onclick = () => hide(idlg);
+$('#iText').addEventListener('input', preview);
+$('#if').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (!parsed.length) return;
+  $('#iGo').disabled = true;
+  try {
+    const r = await api('POST', '/api/tasks/import', { tasks: parsed });
+    hide(idlg); load();
+    toast(`${r.created} ${r.created === 1 ? 'rutin är importerad' : 'rutiner är importerade'}` + (r.skipped ? ` (${r.skipped} fanns redan)` : ''), undefined, undefined, 6000);
+  } catch (err) { if (err.status !== 401) { $('#iErr').textContent = err.message; $('#iErr').hidden = false; } preview(); }
+});
 
 // ---------- Personal (admin) ----------
 function openStaff(id) {

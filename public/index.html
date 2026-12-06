@@ -101,7 +101,7 @@
   <div id="figs" class="figs"></div>
   <div class="cols">
     <div>
-      <div class="rowh"><h2>Rutiner</h2><button id="newBtn" class="btn pri" type="button">Ny rutin</button></div>
+      <div class="rowh"><h2>Rutiner</h2><div class="frow"><button id="impBtn" class="btn" type="button">Importera</button><button id="newBtn" class="btn pri" type="button">Ny rutin</button></div></div>
       <table class="stack"><thead><tr><th>Rutin</th><th>När</th><th>Senast</th><th class="num">Utfört 30 d</th><th></th></tr></thead><tbody id="tbody"></tbody></table>
       <div class="rowh"><h2>Kylar och frysar</h2><button id="newUnit" class="btn pri" type="button">Ny kyl/frys</button></div>
       <p class="note">Personalen mäter varje kyl och frys en gång om dagen under fliken Temp. <a href="/api/temps.csv" download>Ladda ner temperaturloggen</a> (för Excel).</p>
@@ -194,7 +194,18 @@
     <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="piCancel">Avbryt</button><button type="button" class="btn danger" id="piDel">Ta bort</button></div>
   </form>
 </dialog>
+<dialog id="idlg" aria-labelledby="iTitle">
+  <form id="if" class="fm">
+    <h2 id="iTitle">Importera rutiner</h2>
+    <p class="note">Klistra in en veckolista: en veckodag per rubrik (Måndag, Tisdag …) med rutinerna under. Rader under <b>Specialstäd:</b> hamnar i zonen Specialstäd, övriga i Veckorutiner. Text inom parentes blir instruktion. Samma rutin på flera dagar blir en rutin.</p>
+    <textarea id="iText" rows="9" aria-label="Rutiner att importera" placeholder="Måndag:&#10;Tempa leverans.&#10;&#10;Specialstäd:&#10;Byt ut brödtorn.&#10;&#10;Tisdag:&#10;…"></textarea>
+    <div id="iPrev" class="iprev" hidden></div>
+    <p id="iErr" class="err" role="alert" hidden></p>
+    <div class="frow"><button class="btn pri" id="iGo" disabled>Importera</button><button type="button" class="btn" id="iCancel">Avbryt</button></div>
+  </form>
+</dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/parse-routines.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
