@@ -311,6 +311,27 @@ async function api(req, res, url) {
     const now = new Date().toISOString(), t = { ...cleanTask(await readJson(req)), id: newId(), created: now, updated: now };
     db.tasks.push(t); commit(); return sendJson(res, 200, { task: t });
   }
+  if ((p === '/api/tasks/done' || p === '/api/tasks/undo') && method === 'POST') { // bocka av / ångra flera på en gång
+    const b = await readJson(req), ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(String))].slice(0, 300) : [];
+    let n = 0;
+    if (p === '/api/tasks/done') {
+      const at = new Date().toISOString();
+      for (const id of ids) {
+        if (!db.tasks.some((t) => t.id === id && !t.deletedAt)) continue;
+        const h = db.done[id] || (db.done[id] = []);
+        h.push({ at, sid: me.id, by: me.name }); if (h.length > HISTORY_CAP) h.splice(0, h.length - HISTORY_CAP); n++;
+      }
+      if (!n) throw new HttpError(404, 'Rutinerna finns inte längre.');
+      commit(); return sendJson(res, 200, { done: n, at });
+    }
+    for (const id of ids) { // ångrar bara avbockningar från samma tryck (b.at), och bara egna – eller alla om admin
+      const h = db.done[id] || [], last = h[h.length - 1];
+      if (!last || (b.at && last.at !== b.at) || Date.now() - Date.parse(last.at) > 24 * 36e5 || (last.sid !== me.id && !isAdmin)) continue;
+      h.pop(); n++;
+    }
+    if (n) commit();
+    return sendJson(res, 200, { undone: n });
+  }
   if (p === '/api/tasks/import' && method === 'POST') { // många rutiner på en gång; sådana som redan finns (samma namn och zon) hoppas över
     needAdmin();
     const b = await readJson(req), list = Array.isArray(b.tasks) ? b.tasks.slice(0, 300) : [];

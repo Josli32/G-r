@@ -150,7 +150,8 @@ function renderIdag() {
   $('#iSub').textContent = `${cap(DL[now.getDay()])} ${now.getDate()} ${ML[now.getMonth()]}` + (tot ? ` · ${dn.length} av ${tot} klara` : '')
     + (late.length ? ` · ${late.length} ${late.length === 1 ? 'försenad' : 'försenade'}` : '');
   $('#progBar').style.width = tot ? (dn.length / tot * 100) + '%' : '0';
-  $('#todo').innerHTML = [...late, ...td].map(row).join('')
+  $('#todo').innerHTML = (left > 1 ? `<li class="allrow"><button type="button" class="allbtn" data-all="1"><i>${CHECK}</i><span>Bocka av alla</span><small>${left} st</small></button></li>` : '')
+    + [...late, ...td].map(row).join('')
     || `<li class="empty">${!tasks.length ? 'Inga rutiner är upplagda än.' : tot ? 'Allt är avbockat för idag.' : 'Inga rutiner idag.'}</li>`;
   $('#dnH').hidden = $('#doneList').hidden = !dn.length; $('#doneList').innerHTML = dn.map(row).join('');
   let up = '';
@@ -195,7 +196,7 @@ function renderAdmin() {
   }).join('') || '<tr><td colspan="5">Inga rutiner ännu – tryck Ny rutin.</td></tr>';
   const since = addD(now, -30), cnt = {};
   for (const id in done) for (const e of hist(id)) if (e.sid && new Date(e.at) >= since) cnt[e.sid] = (cnt[e.sid] || 0) + 1;
-  $('#sbody').innerHTML = staff.slice().sort((a, b) => sv(a.name, b.name)).map((s) => `<tr><td><b>${esc(s.name)}</b>${me?.id === s.id ? '<small>Du</small>' : ''}</td><td>${s.role === 'admin' ? 'Admin' : 'Personal'}</td><td class="num">${cnt[s.id] || 0}</td><td class="acts"><button class="btn" type="button" data-staff="${esc(s.id)}">Ändra</button></td></tr>`).join('');
+  $('#sbody').innerHTML = staff.slice().sort((a, b) => sv(a.name, b.name)).map((s) => `<tr><td><b>${esc(s.name)}</b><small>${s.role === 'admin' ? 'Admin' : 'Personal'}${me?.id === s.id ? ' · du' : ''}</small></td><td class="num">${cnt[s.id] || 0}</td><td class="acts"><button class="btn" type="button" data-staff="${esc(s.id)}">Ändra</button></td></tr>`).join('');
   const log = tasks.flatMap((t) => hist(t.id).map((e) => ({ t, e, d: new Date(e.at) }))).sort((a, b) => b.d - a.d).slice(0, 20);
   $('#log').innerHTML = log.map(({ t, e, d }) => `<li><time>${esc(rel(d))}</time><span>${esc(t.title)}</span><b>${esc(nameOf(e))}</b></li>`).join('') || '<li class="empty">Inget avbockat ännu.</li>';
   $('#zoneList').innerHTML = [...new Set([...ZONES, ...tasks.map((t) => t.zone).filter(Boolean)])].map((z) => `<option value="${esc(z)}">`).join('');
@@ -308,11 +309,11 @@ function uRate(u) { // hur många av de senaste 30 dagarna (före idag) kylen ko
 function renderUnitsAdmin() {
   $('#ubody').innerHTML = uSorted().map((u) => {
     const e = tlast(u.id), r = uRate(u);
-    return `<tr><td><b>${esc(u.name)}</b><small>${esc(KIND[u.kind] || 'Kyl')}</small></td><td class="nw">Högst ${esc(tf(u.max, true))}</td>`
-      + `<td class="nw">${e ? `<span class="${over(e, u) ? 'fl' : ''}">${esc(tf(e.v))}</span><small>${esc(rel(new Date(e.at)))}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}</small>` : 'Aldrig'}</td>`
+    return `<tr><td><b>${esc(u.name)}</b><small>${esc(KIND[u.kind] || 'Kyl')} · högst ${esc(tf(u.max, true))}</small></td>`
+      + `<td>${e ? `<span class="${over(e, u) ? 'fl' : ''}">${esc(tf(e.v))}</span><small>${esc(rel(new Date(e.at)))}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}</small>` : 'Aldrig'}</td>`
       + `<td class="num">${r.n ? Math.round(r.k / r.n * 100) + ' %' : '–'}${r.n ? `<small>${r.k} av ${r.n} dagar</small>` : ''}</td>`
       + `<td class="acts"><button class="btn" type="button" data-uedit="${esc(u.id)}">Ändra</button></td></tr>`;
-  }).join('') || '<tr><td colspan="5">Inga kylar eller frysar ännu – tryck Ny kyl/frys.</td></tr>';
+  }).join('') || '<tr><td colspan="4">Inga kylar eller frysar ännu – tryck Ny kyl/frys.</td></tr>';
 }
 
 function render() {
@@ -387,6 +388,22 @@ async function undo(id) {
   busy.add(id); hist(id).pop(); render();
   await act('POST', `/api/tasks/${encodeURIComponent(id)}/undo`);
   busy.delete(id);
+}
+
+async function markAll() { // allt som är kvar idag (även försenat) i ett tryck – kan ångras
+  if (!me || busy.has('all')) return;
+  const now = today(), ids = active().map((t) => ({ t, ...status(t, now) })).filter((r) => r.s === 'today' || r.s === 'late').map((r) => r.t.id);
+  if (!ids.length) return;
+  busy.add('all');
+  const at = new Date().toISOString();
+  for (const id of ids) { (done[id] || (done[id] = [])).push({ at, sid: me.id, by: me.name }); fresh.add(id); setTimeout(() => fresh.delete(id), 1200); }
+  render();
+  try {
+    const r = await api('POST', '/api/tasks/done', { ids });
+    toast(`${r.done} ${r.done === 1 ? 'rutin är avbockad' : 'rutiner är avbockade'}`, 'Ångra',
+      () => act('POST', '/api/tasks/undo', { ids, at: r.at }, 'Avbockningarna är ångrade'), 8000);
+  } catch (e) { if (e.status !== 401) toast(e.message); }
+  finally { busy.delete('all'); load(); }
 }
 
 // ---------- Rutiner (admin) ----------
@@ -689,9 +706,9 @@ $('#uDel').onclick = async () => {
 // ---------- Gemensamma händelser ----------
 document.addEventListener('toggle', (e) => { const k = e.target.dataset?.o; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff],button[data-uedit],button[data-note],button[data-piedit]'); if (!b) return;
+  const b = e.target.closest('button[data-all],button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff],button[data-uedit],button[data-note],button[data-piedit]'); if (!b) return;
   const d = b.dataset;
-  if (d.done) markDone(d.done); else if (d.undo) undo(d.undo); else if (d.edit) openForm(d.edit); else if (d.staff) openStaff(d.staff);
+  if (d.all) markAll(); else if (d.done) markDone(d.done); else if (d.undo) undo(d.undo); else if (d.edit) openForm(d.edit); else if (d.staff) openStaff(d.staff);
   else if (d.uedit) openUnit(d.uedit); else if (d.piedit) openPI(d.piedit); else if (d.note) openFix(d.note, d.rid, false);
   else { const t = tasks.find((x) => x.id === d.toggle); if (t) act('PUT', `/api/tasks/${encodeURIComponent(t.id)}`, { active: t.active === false }, t.active === false ? 'Rutinen är aktiv igen' : 'Rutinen är pausad'); }
 });

@@ -99,30 +99,38 @@
   <h1 id="adTitle">Admin</h1>
   <p class="sub">Ändringar här syns direkt i allas telefoner.</p>
   <div id="figs" class="figs"></div>
-  <div class="cols">
-    <div>
-      <div class="rowh"><h2>Rutiner</h2><div class="frow"><button id="impBtn" class="btn" type="button">Importera</button><button id="newBtn" class="btn pri" type="button">Ny rutin</button></div></div>
-      <table class="stack"><thead><tr><th>Rutin</th><th>När</th><th>Senast</th><th class="num">Utfört 30 d</th><th></th></tr></thead><tbody id="tbody"></tbody></table>
-      <div class="rowh"><h2>Kylar och frysar</h2><button id="newUnit" class="btn pri" type="button">Ny kyl/frys</button></div>
-      <p class="note">Personalen mäter varje kyl och frys en gång om dagen under fliken Temp. <a href="/api/temps.csv" download>Ladda ner temperaturloggen</a> (för Excel).</p>
-      <table class="stack"><thead><tr><th>Namn</th><th>Gräns</th><th>Senast</th><th class="num">Kollad 30 d</th><th></th></tr></thead><tbody id="ubody"></tbody></table>
-      <div class="rowh"><h2>Prep-listan</h2><button id="newPI" class="btn pri" type="button">Ny prep</button></div>
-      <p class="note">Det här kan personalen välja från under fliken Prep.</p>
-      <table class="pitab"><thead><tr><th>Prep</th><th></th></tr></thead><tbody id="pibody"></tbody></table>
-      <div class="rowh"><h2>Personal</h2><button id="newStaff" class="btn pri" type="button">Ny person</button></div>
-      <p class="note">Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.</p>
-      <table class="stack"><thead><tr><th>Namn</th><th>Roll</th><th class="num">Avbockat 30 d</th><th></th></tr></thead><tbody id="sbody"></tbody></table>
-    </div>
-    <aside>
-      <h2>Meddelande till alla</h2>
+  <div class="dash">
+    <section class="panel p-rut" aria-labelledby="hRut">
+      <div class="rowh"><h2 id="hRut">Rutiner</h2><div class="frow"><button id="impBtn" class="btn" type="button">Importera</button><button id="newBtn" class="btn pri" type="button">Ny rutin</button></div></div>
+      <div class="pb"><table class="stack"><thead><tr><th>Rutin</th><th>När</th><th>Senast</th><th class="num">Utfört 30 d</th><th></th></tr></thead><tbody id="tbody"></tbody></table></div>
+    </section>
+    <section class="panel p-msg" aria-labelledby="hMsg">
+      <h2 id="hMsg">Meddelande till alla</h2>
       <form id="msgForm">
         <textarea id="msgIn" rows="4" maxlength="500" placeholder="Visas överst i allas lista tills du tar bort det."></textarea>
         <div class="frow"><button class="btn pri">Publicera</button><button type="button" id="msgClear" class="btn">Ta bort</button></div>
       </form>
-      <div class="rowh"><h2>Senast avbockat</h2><a class="btn" href="/api/export.csv" download>Ladda ner historik</a></div>
+    </section>
+    <section class="panel p-log" aria-labelledby="hLog">
+      <div class="rowh"><h2 id="hLog">Senast avbockat</h2><a class="btn" href="/api/export.csv" download>Ladda ner historik</a></div>
       <p class="note">Hela historiken som en fil för Excel – bra underlag för egenkontrollen.</p>
-      <ol id="log" class="list log"></ol>
-    </aside>
+      <div class="pb"><ol id="log" class="list log"></ol></div>
+    </section>
+    <section class="panel p-temp" aria-labelledby="hTemp">
+      <div class="rowh"><h2 id="hTemp">Kylar och frysar</h2><button id="newUnit" class="btn pri" type="button">Ny kyl/frys</button></div>
+      <p class="note">Mäts en gång om dagen under fliken Temp. <a href="/api/temps.csv" download>Ladda ner temperaturloggen</a> (för Excel).</p>
+      <div class="pb"><table class="stack"><thead><tr><th>Kyl/frys</th><th>Senast</th><th class="num">Kollad 30 d</th><th></th></tr></thead><tbody id="ubody"></tbody></table></div>
+    </section>
+    <section class="panel p-prep" aria-labelledby="hPrep">
+      <div class="rowh"><h2 id="hPrep">Prep-listan</h2><button id="newPI" class="btn pri" type="button">Ny prep</button></div>
+      <p class="note">Det här kan personalen välja från under fliken Prep.</p>
+      <div class="pb"><table class="pitab"><thead><tr><th>Prep</th><th></th></tr></thead><tbody id="pibody"></tbody></table></div>
+    </section>
+    <section class="panel p-staff" aria-labelledby="hStaff">
+      <div class="rowh"><h2 id="hStaff">Personal</h2><button id="newStaff" class="btn pri" type="button">Ny person</button></div>
+      <p class="note">Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.</p>
+      <div class="pb"><table class="stack"><thead><tr><th>Namn</th><th class="num">Avbockat 30 d</th><th></th></tr></thead><tbody id="sbody"></tbody></table></div>
+    </section>
   </div>
 </main>
 

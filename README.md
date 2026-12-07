@@ -12,11 +12,11 @@ En enkel webbapp för kökets städrutiner och specialstäd. Personalen öppnar 
 
 | Vy | Vem | Vad |
 |---|---|---|
-| **Idag** | Alla | Checklista med dagens rutiner. Försenade först, sedan dagens. Tryck på rutan för att bocka av, tryck på rutinen för instruktion. |
+| **Idag** | Alla | Checklista med dagens rutiner. Försenade först, sedan dagens. Tryck på rutan för att bocka av, tryck på rutinen för instruktion. *Bocka av alla* bockar av allt som är kvar i ett tryck (kan ångras). |
 | **Prep** | Alla | Gemensam preplista. Tryck *Välj prep från listan* och bocka i det som ska göras (mängden går att ändra), eller skriv något eget. Alla kan bocka av och ta bort. Avbockat ligger kvar under *Klart idag* och försvinner nästa dag. |
 | **Rutiner** | Alla | Alla rutiner sorterade per zon, med instruktion och när de senast gjordes. |
 | **Temp** | Alla | Temperaturkontroll av kylar och frysar. Skriv in temperaturen och tryck Spara. Är den över gränsen får man skriva vilken åtgärd man gjort. |
-| **Admin** | Admin | Lägg till, ändra, pausa och radera rutiner. Sköt prep-listan (det personalen väljer från, med kategori och standardmängd – flera på en gång, en per rad). Lägg till och ta bort kylar och frysar och deras gränser. Lägg upp personal och koder. Skicka meddelande till alla. Se statistik och ladda ner historik. |
+| **Admin** | Admin | På dator och surfplatta visas allt som en översikt med delarna sida vid sida. Lägg till, ändra, pausa och radera rutiner. Sköt prep-listan (det personalen väljer från, med kategori och standardmängd – flera på en gång, en per rad). Lägg till och ta bort kylar och frysar och deras gränser. Lägg upp personal och koder. Skicka meddelande till alla. Se statistik och ladda ner historik. |
 
 Varje kyl och frys har en **högsta tillåtna temperatur** (förvalt +8 °C för kyl och −18 °C för frys, går att ändra). Varje kyl och frys mäts **en gång om dagen** – när den är kollad och OK döljs inmatningen (med *Mät igen* går det ändå). Admin ser hur många av de senaste 30 dagarna varje kyl kollats. Fliken *Idag* påminner om kylar som inte kollats idag och om mätningar som var över gränsen. Hela temperaturloggen, med åtgärder, kan laddas ner för Excel under Admin.
 

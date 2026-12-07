@@ -232,6 +232,29 @@ test('import av rutiner: flera på en gång, dubbletter hoppas över', async () 
   assert.deepEqual([t.zone, t.freq, t.days], ['Specialstäd', 'weekly', [1, 4, 5]]);
 });
 
+test('bocka av alla i ett tryck, och ångra', async () => {
+  const boss = client(), bo = client(), eva = client();
+  assert.equal((await boss('POST', '/api/login', { code: '1234' })).status, 200);
+  assert.equal((await bo('POST', '/api/login', { code: '3141' })).status, 200);
+  assert.equal((await eva('POST', '/api/login', { code: '2718' })).status, 200);
+  const ids = [];
+  for (const title of ['Alla A', 'Alla B', 'Alla C']) ids.push((await boss('POST', '/api/tasks', { title, zone: 'Test', freq: 'daily' })).json.task.id);
+
+  assert.equal((await bo('POST', '/api/tasks/done', { ids: ['finnsinte'] })).status, 404);
+  let r = await bo('POST', '/api/tasks/done', { ids: [...ids, ids[0], 'finnsinte'] });
+  assert.equal(r.status, 200); assert.equal(r.json.done, 3, 'dubbletter och okända hoppas över');
+  const at = r.json.at;
+  let st = (await eva('GET', '/api/state')).json;
+  assert.ok(ids.every((id) => st.done[id].at(-1).by === 'Bo' && st.done[id].at(-1).at === at));
+
+  assert.equal((await eva('POST', `/api/tasks/${ids[2]}/done`)).status, 200, 'Eva bockar av C igen efteråt');
+  assert.deepEqual((await eva('POST', '/api/tasks/undo', { ids, at })).json, { undone: 0 }, 'andra kan inte ångra');
+  assert.deepEqual((await bo('POST', '/api/tasks/undo', { ids, at })).json, { undone: 2 }, 'bara samma tryck ångras, inte Evas');
+  st = (await eva('GET', '/api/state')).json;
+  assert.equal(st.done[ids[0]], undefined);
+  assert.equal(st.done[ids[2]].at(-1).by, 'Eva');
+});
+
 test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', async () => {
   const start = async (env) => {
     const port = await freePort(), url = `http://127.0.0.1:${port}`;
