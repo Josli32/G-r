@@ -150,8 +150,8 @@ function renderIdag() {
   $('#iSub').textContent = `${cap(DL[now.getDay()])} ${now.getDate()} ${ML[now.getMonth()]}` + (tot ? ` · ${dn.length} av ${tot} klara` : '')
     + (late.length ? ` · ${late.length} ${late.length === 1 ? 'försenad' : 'försenade'}` : '');
   $('#progBar').style.width = tot ? (dn.length / tot * 100) + '%' : '0';
-  $('#todo').innerHTML = (left > 1 ? `<li class="allrow"><button type="button" class="allbtn" data-all="1"><i>${CHECK}</i><span>Bocka av alla</span><small>${left} st</small></button></li>` : '')
-    + [...late, ...td].map(row).join('')
+  $('#allBtn').hidden = !td.length;
+  $('#todo').innerHTML = [...late, ...td].map(row).join('')
     || `<li class="empty">${!tasks.length ? 'Inga rutiner är upplagda än.' : tot ? 'Allt är avbockat för idag.' : 'Inga rutiner idag.'}</li>`;
   $('#dnH').hidden = $('#doneList').hidden = !dn.length; $('#doneList').innerHTML = dn.map(row).join('');
   let up = '';
@@ -390,9 +390,9 @@ async function undo(id) {
   busy.delete(id);
 }
 
-async function markAll() { // allt som är kvar idag (även försenat) i ett tryck – kan ångras
+async function markAll() { // dagens rutiner (inte försenade) i ett tryck – kan ångras
   if (!me || busy.has('all')) return;
-  const now = today(), ids = active().map((t) => ({ t, ...status(t, now) })).filter((r) => r.s === 'today' || r.s === 'late').map((r) => r.t.id);
+  const now = today(), ids = active().map((t) => ({ t, ...status(t, now) })).filter((r) => r.s === 'today').map((r) => r.t.id);
   if (!ids.length) return;
   busy.add('all');
   const at = new Date().toISOString();
@@ -405,6 +405,8 @@ async function markAll() { // allt som är kvar idag (även försenat) i ett try
   } catch (e) { if (e.status !== 401) toast(e.message); }
   finally { busy.delete('all'); load(); }
 }
+
+$('#allBtn').onclick = markAll;
 
 // ---------- Rutiner (admin) ----------
 const dlg = $('#dlg'), sdlg = $('#sdlg');
@@ -706,9 +708,9 @@ $('#uDel').onclick = async () => {
 // ---------- Gemensamma händelser ----------
 document.addEventListener('toggle', (e) => { const k = e.target.dataset?.o; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-all],button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff],button[data-uedit],button[data-note],button[data-piedit]'); if (!b) return;
+  const b = e.target.closest('button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff],button[data-uedit],button[data-note],button[data-piedit]'); if (!b) return;
   const d = b.dataset;
-  if (d.all) markAll(); else if (d.done) markDone(d.done); else if (d.undo) undo(d.undo); else if (d.edit) openForm(d.edit); else if (d.staff) openStaff(d.staff);
+  if (d.done) markDone(d.done); else if (d.undo) undo(d.undo); else if (d.edit) openForm(d.edit); else if (d.staff) openStaff(d.staff);
   else if (d.uedit) openUnit(d.uedit); else if (d.piedit) openPI(d.piedit); else if (d.note) openFix(d.note, d.rid, false);
   else { const t = tasks.find((x) => x.id === d.toggle); if (t) act('PUT', `/api/tasks/${encodeURIComponent(t.id)}`, { active: t.active === false }, t.active === false ? 'Rutinen är aktiv igen' : 'Rutinen är pausad'); }
 });

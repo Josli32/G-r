@@ -61,10 +61,8 @@ nav a[aria-current=page]{background:#f1f4f6;color:#13171b}
 .it.late .ck i{border-color:var(--red)}
 .it.done .ck i{background:var(--blue);border-color:var(--blue)}.it.done .ck svg{opacity:1}
 .it.new .ck i{animation:pop .3s ease-out}
-.allrow{border-bottom:1px solid var(--line);background:var(--soft)}
-.allbtn{display:flex;align-items:center;gap:6px;width:100%;min-height:52px;padding:6px 16px 6px 6px;border:0;background:none;color:var(--blue);font:600 17px var(--f);text-align:left;cursor:pointer}
-.allbtn i{flex:none;display:grid;place-items:center;width:30px;height:30px;margin:0 11px;border:2.5px solid currentColor;border-radius:8px}
-.allbtn small{margin-left:auto;color:var(--mut);font-weight:500;font-size:15px}
+.allbtn{display:grid;place-items:center;width:52px;height:52px;margin:-18px 0 30px 6px;padding:0;border:2.5px solid var(--blue);border-radius:12px;background:var(--paper);color:var(--blue);cursor:pointer;touch-action:manipulation;box-shadow:0 1px 2px #0000000f}
+.allbtn:active{background:var(--bluebg)}
 @keyframes pop{50%{transform:scale(1.25)}}
 .ck:disabled{cursor:default;opacity:.45}
 .it summary{position:relative;display:block;padding:9px 30px 9px 0;min-height:52px;cursor:pointer;list-style:none}

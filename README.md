@@ -12,7 +12,7 @@ En enkel webbapp för kökets städrutiner och specialstäd. Personalen öppnar 
 
 | Vy | Vem | Vad |
 |---|---|---|
-| **Idag** | Alla | Checklista med dagens rutiner. Försenade först, sedan dagens. Tryck på rutan för att bocka av, tryck på rutinen för instruktion. *Bocka av alla* bockar av allt som är kvar i ett tryck (kan ångras). |
+| **Idag** | Alla | Checklista med dagens rutiner. Försenade först, sedan dagens. Tryck på rutan för att bocka av, tryck på rutinen för instruktion. Knappen med dubbelbock under listan bockar av alla dagens rutiner i ett tryck – försenade räknas inte med (kan ångras). |
 | **Prep** | Alla | Gemensam preplista. Tryck *Välj prep från listan* och bocka i det som ska göras (mängden går att ändra), eller skriv något eget. Alla kan bocka av och ta bort. Avbockat ligger kvar under *Klart idag* och försvinner nästa dag. |
 | **Rutiner** | Alla | Alla rutiner sorterade per zon, med instruktion och när de senast gjordes. |
 | **Temp** | Alla | Temperaturkontroll av kylar och frysar. Skriv in temperaturen och tryck Spara. Är den över gränsen får man skriva vilken åtgärd man gjort. |
