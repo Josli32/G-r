@@ -191,7 +191,9 @@ function freeCode() {
 
 function stateFor(user) {
   const since = Date.now() - STATE_HISTORY_DAYS * 864e5;
-  const tasks = db.tasks.filter((t) => !t.deletedAt);
+  const tday = localDay(new Date());
+  const finishedQuick = (t) => { const h = db.done[t.id], last = h && h[h.length - 1]; return !!t.quick && !!last && localDay(new Date(last.at)) < tday; };
+  const tasks = db.tasks.filter((t) => !t.deletedAt && !finishedQuick(t)); // extra uppgifter försvinner dagen efter att de gjorts
   const done = {};
   for (const t of tasks) {
     const h = db.done[t.id] || [];
@@ -303,12 +305,22 @@ async function api(req, res, url) {
       if (!last || Date.now() - Date.parse(last.at) > 24 * 36e5) throw new HttpError(400, 'Det finns inget att ångra.');
       if (last.sid !== me.id && !isAdmin) throw new HttpError(403, 'Bara den som bockade av (eller admin) kan ångra.');
       h.pop();
-    } else { needAdmin(); delete task.deletedAt; }
+    } else { if (!(task.quick && task.addedSid === me.id)) needAdmin(); delete task.deletedAt; }
     commit(); return sendJson(res, 200, { ok: true });
   }
   if (p === '/api/tasks' && method === 'POST') {
     needAdmin();
     const now = new Date().toISOString(), t = { ...cleanTask(await readJson(req)), id: newId(), created: now, updated: now };
+    db.tasks.push(t); commit(); return sendJson(res, 200, { task: t });
+  }
+  if (p === '/api/tasks/quick' && method === 'POST') { // vem som helst lägger till en extra uppgift för idag
+    const b = await readJson(req), title = oneLine(b.title, 80);
+    if (!title) throw new HttpError(400, 'Skriv vad som ska göras.');
+    if (db.tasks.filter((t) => t.quick && !t.deletedAt).length >= 2000) throw new HttpError(400, 'För många extra uppgifter.');
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? String(b.date) : localDay(new Date());
+    const now = new Date().toISOString();
+    const t = { id: newId(), title, zone: 'Extra', freq: 'once', days: [], monthday: 1, date, how: '', gear: '', active: true,
+      quick: true, addedBy: me.name, addedSid: me.id, created: now, updated: now };
     db.tasks.push(t); commit(); return sendJson(res, 200, { task: t });
   }
   if ((p === '/api/tasks/done' || p === '/api/tasks/undo') && method === 'POST') { // bocka av / ångra flera på en gång
@@ -345,8 +357,8 @@ async function api(req, res, url) {
     return sendJson(res, 200, { created: created.length, skipped: clean.length - created.length });
   }
   if ((m = p.match(/^\/api\/tasks\/([\w-]+)$/)) && (method === 'PUT' || method === 'DELETE')) {
-    needAdmin();
     const i = db.tasks.findIndex((t) => t.id === m[1] && !t.deletedAt);
+    if (!(method === 'DELETE' && i >= 0 && db.tasks[i].quick && db.tasks[i].addedSid === me.id)) needAdmin(); // egna extra uppgifter får man ta bort
     if (i < 0) throw new HttpError(404, 'Rutinen finns inte längre.');
     if (method === 'DELETE') db.tasks[i].deletedAt = new Date().toISOString();
     else db.tasks[i] = { ...cleanTask(await readJson(req), db.tasks[i]), updated: new Date().toISOString() };

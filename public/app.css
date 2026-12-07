@@ -61,7 +61,10 @@ nav a[aria-current=page]{background:#f1f4f6;color:#13171b}
 .it.late .ck i{border-color:var(--red)}
 .it.done .ck i{background:var(--blue);border-color:var(--blue)}.it.done .ck svg{opacity:1}
 .it.new .ck i{animation:pop .3s ease-out}
-.allbtn{display:grid;place-items:center;width:52px;height:52px;margin:-18px 0 30px 6px;padding:0;border:2.5px solid var(--blue);border-radius:12px;background:var(--paper);color:var(--blue);cursor:pointer;touch-action:manipulation;box-shadow:0 1px 2px #0000000f}
+.ibar{display:flex;align-items:center;gap:10px;margin:-18px 0 30px 6px}
+.qadd{flex:1;display:flex;gap:8px}.qadd input{flex:1;width:auto;min-height:52px;font-size:17px}.qadd .btn{min-height:52px}
+.qby{color:var(--mut)}
+.allbtn{flex:none;display:grid;place-items:center;width:52px;height:52px;margin:0;padding:0;border:2.5px solid var(--blue);border-radius:12px;background:var(--paper);color:var(--blue);cursor:pointer;touch-action:manipulation;box-shadow:0 1px 2px #0000000f}
 .allbtn:active{background:var(--bluebg)}
 @keyframes pop{50%{transform:scale(1.25)}}
 .ck:disabled{cursor:default;opacity:.45}

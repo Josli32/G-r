@@ -133,17 +133,23 @@ const active = () => tasks.filter((t) => t.active !== false);
 const isDaily = (t) => t.freq === 'daily' || (t.freq === 'weekly' && t.days?.length === 7);
 
 // ---------- Rendering ----------
-const body = (t) => (t.how ? `<p class="how">${esc(t.how)}</p>` : '<p class="how">Ingen instruktion ännu.</p>') + (t.gear ? `<p class="gear">Medel: ${esc(t.gear)}</p>` : '');
+const mayDelQ = (t) => !!t.quick && (isAdmin() || t.addedSid === me?.id);
+const body = (t) => t.quick
+  ? `<p class="how">Tillagd av ${esc(t.addedBy || 'okänd')}, ${esc(rel(new Date(t.created)))}.</p>${mayDelQ(t) ? `<p><button class="btn danger" type="button" data-qdel="${esc(t.id)}">Ta bort uppgiften</button></p>` : ''}`
+  : (t.how ? `<p class="how">${esc(t.how)}</p>` : '<p class="how">Ingen instruktion ännu.</p>') + (t.gear ? `<p class="gear">Medel: ${esc(t.gear)}</p>` : '');
+const addedTxt = (t) => t.quick ? `Tillagd av ${t.addedBy || 'okänd'} ${hm(new Date(t.created))}` : '';
 const det = (key, sum, t) => `<details data-o="${esc(key)}"${openSet.has(key) ? ' open' : ''}><summary>${sum}</summary>${body(t)}</details>`;
 function row({ t, s, due, l, e }) {
   const d = s === 'done', mayUndo = d && (e?.sid === me?.id || isAdmin());
-  const meta = s === 'late' ? `<span class="fl">Försenad – skulle gjorts ${fmt(due)}</span> · ${esc(t.zone || 'Övrigt')}`
-    : d ? `Klar ${hm(l)}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}` : `${esc(t.zone || 'Övrigt')} · ${esc(when(t))}`;
+  const meta = s === 'late' ? `<span class="fl">Försenad – skulle gjorts ${fmt(due)}</span> · ${esc(t.quick ? `tillagd av ${t.addedBy || 'okänd'}` : t.zone || 'Övrigt')}`
+    : d ? `Klar ${hm(l)}${nameOf(e) ? ' · ' + esc(nameOf(e)) : ''}${t.quick ? ` <span class="qby">· tillagd av ${esc(t.addedBy || 'okänd')}</span>` : ''}`
+    : t.quick ? esc(addedTxt(t)) : `${esc(t.zone || 'Övrigt')} · ${esc(when(t))}`;
   return `<li class="it ${s}${fresh.has(t.id) ? ' new' : ''}"><button class="ck" type="button" data-${d ? 'undo' : 'done'}="${esc(t.id)}" aria-label="${d ? 'Ångra' : 'Bocka av'}: ${esc(t.title)}"${d && !mayUndo ? ' disabled' : ''}><i>${CHECK}</i></button>${det(t.id, `<b>${esc(t.title)}</b><small>${meta}</small>`, t)}</li>`;
 }
 function renderIdag() {
   const now = today(), rows = active().map((t) => ({ t, ...status(t, now) })), o = (a, b) => sv(a.t.zone, b.t.zone) || sv(a.t.title, b.t.title);
-  const late = rows.filter((r) => r.s === 'late').sort(o), td = rows.filter((r) => r.s === 'today').sort(o);
+  const oq = (a, b) => (!!a.t.quick - !!b.t.quick) || (a.t.quick ? new Date(a.t.created) - new Date(b.t.created) : o(a, b)); // extra uppgifter sist, i den ordning de lades till
+  const late = rows.filter((r) => r.s === 'late').sort(o), td = rows.filter((r) => r.s === 'today').sort(oq);
   const dn = rows.filter((r) => r.s === 'done' && +sod(r.l) === +now).sort((a, b) => b.l - a.l);
   const left = late.length + td.length, tot = left + dn.length;
   $('#iTitle').textContent = !tot ? 'Inget att göra idag' : left ? `${left} kvar idag` : 'Allt klart idag';
@@ -166,9 +172,10 @@ function renderIdag() {
   $('#msgAt').textContent = m && board.at ? `${board.by ? 'Från ' + board.by + ' · ' : ''}${rel(new Date(board.at))}` : '';
 }
 function renderRutiner() {
-  const zones = [...new Set(active().map((t) => t.zone || 'Övrigt'))].sort(sv);
+  const fixed = active().filter((t) => !t.quick);
+  const zones = [...new Set(fixed.map((t) => t.zone || 'Övrigt'))].sort(sv);
   $('#ref').innerHTML = zones.map((z) => {
-    const ts = active().filter((t) => (t.zone || 'Övrigt') === z).sort((a, b) => sv(a.title, b.title));
+    const ts = fixed.filter((t) => (t.zone || 'Övrigt') === z).sort((a, b) => sv(a.title, b.title));
     return `<div class="zh"><h2>${esc(z)}</h2><span>${ts.length} st</span></div><ul class="list">${ts.map((t) => {
       const e = lastE(t.id);
       return `<li class="it ref">${det('r' + t.id, `<b>${esc(t.title)}</b><small>${esc(when(t))} · Senast: ${e ? esc(rel(new Date(e.at))) + (nameOf(e) ? ' · ' + esc(nameOf(e)) : '') : 'aldrig'}</small>`, t)}</li>`;
@@ -187,7 +194,7 @@ function renderAdmin() {
   $('#figs').innerHTML = [[left, 'kvar idag'], [late, late === 1 ? 'försenad' : 'försenade', 'late'], [dn, 'klara idag'],
     [N ? Math.round(K / N * 100) + ' %' : '–', N ? `utfört senaste 30 d (${K} av ${N})` : 'utfört senaste 30 d']]
     .map(([v, l, c]) => `<div class="fg ${c && v ? c : ''}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
-  $('#tbody').innerHTML = tasks.slice().sort((a, b) => sv(a.zone, b.zone) || sv(a.title, b.title)).map((t) => {
+  $('#tbody').innerHTML = tasks.filter((t) => !t.quick).sort((a, b) => sv(a.zone, b.zone) || sv(a.title, b.title)).map((t) => {
     const e = lastE(t.id), r = rt[t.id] || rate(t), off = t.active === false;
     return `<tr class="${off ? 'off' : ''}"><td><b>${esc(t.title)}</b><small>${esc(t.zone || 'Övrigt')}</small></td><td>${esc(when(t))}${off ? '<small>Pausad</small>' : ''}</td>`
       + `<td class="nw">${e ? esc(rel(new Date(e.at))) + (nameOf(e) ? `<small>${esc(nameOf(e))}</small>` : '') : 'Aldrig'}</td>`
@@ -407,6 +414,17 @@ async function markAll() { // dagens rutiner (inte försenade) i ett tryck – k
 }
 
 $('#allBtn').onclick = markAll;
+$('#qForm').addEventListener('submit', async (e) => { // extra uppgift för idag – alla kan lägga till
+  e.preventDefault();
+  const title = $('#qText').value.trim();
+  if (!title) { toast('Skriv vad som ska göras.'); $('#qText').focus(); return; }
+  if ($('#qForm').dataset.busy) return; $('#qForm').dataset.busy = '1';
+  try {
+    const r = await api('POST', '/api/tasks/quick', { title, date: ymd(today()) });
+    $('#qText').value = ''; tasks.push(r.task); fresh.add(r.task.id); setTimeout(() => fresh.delete(r.task.id), 1200); render();
+  } catch (err) { if (err.status !== 401) toast(err.message); }
+  finally { delete $('#qForm').dataset.busy; load(); }
+});
 
 // ---------- Rutiner (admin) ----------
 const dlg = $('#dlg'), sdlg = $('#sdlg');
@@ -708,8 +726,10 @@ $('#uDel').onclick = async () => {
 // ---------- Gemensamma händelser ----------
 document.addEventListener('toggle', (e) => { const k = e.target.dataset?.o; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff],button[data-uedit],button[data-note],button[data-piedit]'); if (!b) return;
+  const b = e.target.closest('button[data-qdel],button[data-done],button[data-undo],button[data-edit],button[data-toggle],button[data-staff],button[data-uedit],button[data-note],button[data-piedit]'); if (!b) return;
   const d = b.dataset;
+  if (d.qdel) { const t = tasks.find((x) => x.id === d.qdel); if (t) act('DELETE', `/api/tasks/${encodeURIComponent(t.id)}`).then((ok) => ok
+    && toast(`”${t.title}” är borttagen`, 'Ångra', () => act('POST', `/api/tasks/${encodeURIComponent(t.id)}/restore`, undefined, 'Uppgiften är tillbaka'))); return; }
   if (d.done) markDone(d.done); else if (d.undo) undo(d.undo); else if (d.edit) openForm(d.edit); else if (d.staff) openStaff(d.staff);
   else if (d.uedit) openUnit(d.uedit); else if (d.piedit) openPI(d.piedit); else if (d.note) openFix(d.note, d.rid, false);
   else { const t = tasks.find((x) => x.id === d.toggle); if (t) act('PUT', `/api/tasks/${encodeURIComponent(t.id)}`, { active: t.active === false }, t.active === false ? 'Rutinen är aktiv igen' : 'Rutinen är pausad'); }

@@ -255,6 +255,34 @@ test('bocka av alla i ett tryck, och ångra', async () => {
   assert.equal(st.done[ids[2]].at(-1).by, 'Eva');
 });
 
+test('extra uppgift på Idag: alla kan lägga till, det syns vem som la till den', async () => {
+  const boss = client(), bo = client(), eva = client();
+  assert.equal((await boss('POST', '/api/login', { code: '1234' })).status, 200);
+  assert.equal((await bo('POST', '/api/login', { code: '3141' })).status, 200);
+  assert.equal((await eva('POST', '/api/login', { code: '2718' })).status, 200);
+
+  assert.equal((await bo('POST', '/api/tasks/quick', { title: '   ' })).status, 400);
+  const date = new Date().toLocaleDateString('sv-SE');
+  let r = await bo('POST', '/api/tasks/quick', { title: 'Torka av   kylen', date });
+  assert.equal(r.status, 200);
+  const q = r.json.task;
+  assert.deepEqual([q.title, q.freq, q.date, q.quick, q.addedBy], ['Torka av kylen', 'once', date, true, 'Bo']);
+  assert.ok((await eva('GET', '/api/state')).json.tasks.some((t) => t.id === q.id && t.addedBy === 'Bo'), 'alla ser den');
+
+  assert.equal((await eva('POST', `/api/tasks/${q.id}/done`)).status, 200, 'vem som helst kan bocka av');
+  assert.equal((await eva('POST', `/api/tasks/${q.id}/undo`)).status, 200);
+  assert.equal((await eva('PUT', `/api/tasks/${q.id}`, { title: 'Hack' })).status, 403, 'bara admin ändrar');
+  assert.equal((await eva('DELETE', `/api/tasks/${q.id}`)).status, 403, 'andra får inte ta bort');
+  assert.equal((await bo('DELETE', `/api/tasks/${q.id}`)).status, 200, 'den som la till får ta bort');
+  assert.equal((await eva('GET', '/api/state')).json.tasks.some((t) => t.id === q.id), false);
+  assert.equal((await eva('POST', `/api/tasks/${q.id}/restore`)).status, 403);
+  assert.equal((await bo('POST', `/api/tasks/${q.id}/restore`)).status, 200, 'och ångra');
+  assert.equal((await boss('DELETE', `/api/tasks/${q.id}`)).status, 200, 'admin får ta bort');
+
+  const t = (await boss('GET', '/api/state')).json.tasks.find((x) => !x.quick);
+  assert.equal((await bo('DELETE', `/api/tasks/${t.id}`)).status, 403, 'personal kan inte ta bort vanliga rutiner');
+});
+
 test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', async () => {
   const start = async (env) => {
     const port = await freePort(), url = `http://127.0.0.1:${port}`;
