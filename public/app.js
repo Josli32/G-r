@@ -515,6 +515,16 @@ async function randomCode() { try { $('#sPin').value = (await api('GET', '/api/s
 $('#sRand').onclick = randomCode;
 $('#sCancel').onclick = () => hide(sdlg);
 $('#newStaff').onclick = () => openStaff(null);
+$('#copyLink').onclick = async () => { // appens adress, att skicka till personalen
+  const url = location.origin + '/';
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; }
+  catch { // reserv för webbläsare utan urklippsstöd
+    const ta = document.createElement('textarea'); ta.value = url; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove();
+  }
+  toast(tr(ok ? 'Länken är kopierad: {u}' : 'Kunde inte kopiera. Länken är: {u}', { u: url }), undefined, undefined, ok ? 5000 : 15000);
+};
 $('#sf').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('#sName').value.trim(), code = $('#sPin').value.trim(), data = { name, role: $('#sRole').value };

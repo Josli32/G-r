@@ -78,6 +78,9 @@
     'Det här kan personalen välja från under fliken Prep.': 'Staff can choose from this on the Prep tab.',
     'Personal': 'Staff',
     'Ny person': 'New person',
+    'Kopiera länk': 'Copy link',
+    'Länken är kopierad: {u}': 'Link copied: {u}',
+    'Kunde inte kopiera. Länken är: {u}': 'Could not copy. The link is: {u}',
     'Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.':
       'Everyone signs in with their own unique code. Admins can also change routines and staff.',
     'Namn': 'Name',
