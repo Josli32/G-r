@@ -45,6 +45,7 @@ Samma kod kan köras som flera helt separata appar – till exempel en för kök
    - `PORT` = `3000`
    - `APP_NAME` = `Gör Service` (namnet som visas i appen)
    - `DISABLE` = `temp,prep` (stänger av fliken Temp och preplistan)
+   - `APP_LANG` = `en` (appen på engelska – valfritt)
 4. **Settings → Networking → Generate Domain**, port **3000**. Tryck **Deploy** om Railway visar ändringar som väntar.
 5. Öppna den nya adressen direkt och skapa admin-kontot.
 
@@ -129,6 +130,7 @@ All data ligger i `/data/db.json` (eller `data/db.json` lokalt). Varje dag spara
 | `COOKIE_SECURE` | automatiskt | Sätt `1` för att alltid kräva HTTPS för inloggningskakan. |
 | `APP_NAME` | `Gör` | Namnet som visas i appen, i fliken och på hemskärmen. |
 | `DISABLE` | – | Delar som ska vara avstängda, kommaseparerat: `temp` (temperaturer), `prep` (preplistan). |
+| `APP_LANG` | `sv` | `en` visar hela appen på engelska (texter, datum, felmeddelanden och historikfiler). Översättningarna finns i `public/i18n-en.js`. |
 
 ## Filer
 ```

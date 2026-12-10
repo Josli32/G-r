@@ -6,7 +6,7 @@
 //   Specialstäd:
 //   Kylar under stekbord. (Lämna tomma över natten)
 //
-// - En rad med en veckodag ("Måndag", "Tisdag.", "Fredag :") börjar en ny dag.
+// - En rad med en veckodag ("Måndag", "Tisdag.", "Fredag :" – eller på engelska "Monday") börjar en ny dag.
 // - "Varje dag:" / "Dagligen:" ger rutiner som gäller alla dagar.
 // - En rad som slutar med kolon ("Specialstäd:") – eller ordet Specialstäd ensamt – byter zon.
 //   Rader före första zonrubriken under en dag hamnar i standardzonen (Veckorutiner).
@@ -15,7 +15,12 @@
 (function (root) {
   const DAYS = [['sön', 0], ['mån', 1], ['tis', 2], ['ons', 3], ['tor', 4], ['fre', 5], ['lör', 6]];
   const DAY_RE = /^(mån|tis|ons|tors?|fre|lör|sön)(dag|dagar|dagen)?$/;
-  const dayOf = (w) => { const m = String(w).toLowerCase().match(DAY_RE); return m ? DAYS.find(([p]) => m[1].startsWith(p))[1] : null; };
+  const EN_DAYS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
+  const dayOf = (w) => {
+    w = String(w).toLowerCase();
+    for (const x of [w, w.replace(/s$/, '')]) if (Object.hasOwn(EN_DAYS, x)) return EN_DAYS[x]; // engelska: Monday, Mon, Mondays
+    const m = w.match(DAY_RE); return m ? DAYS.find(([p]) => m[1].startsWith(p))[1] : null;
+  };
   const head = (line) => line.replace(/[\s:.]+$/, '');
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -32,10 +37,10 @@
       let d = dayOf(hl);
       if (d === null && /:\s*$/.test(line)) d = dayOf(hl.split(' ').pop());
       if (d !== null) { day = d; zone = base; continue; }
-      if (/^(varje dag|dagligen|alla dagar)$/.test(hl)) { day = 'daily'; zone = base; continue; }
+      if (/^(varje dag|dagligen|alla dagar|every day|daily|each day)$/.test(hl)) { day = 'daily'; zone = base; continue; }
 
       // Ny zon
-      if (hl === 'specialstäd' || (/:\s*$/.test(line) && !line.includes('(') && h.length <= 40)) { zone = cap(h) || base; continue; }
+      if (/^(specialstäd|special cleaning|deep cleaning)$/.test(hl) || (/:\s*$/.test(line) && !line.includes('(') && h.length <= 40)) { zone = cap(h) || base; continue; }
 
       if (day === null) { ignored.push(line); continue; }
 

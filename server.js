@@ -21,6 +21,10 @@ const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 180;
 const APP_NAME = String(process.env.APP_NAME || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Gör';
 const OFF = new Set(String(process.env.DISABLE || '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
 const FEATURES = { temp: !OFF.has('temp'), prep: !OFF.has('prep') };
+// APP_LANG=en visar appen på engelska. Texterna är skrivna på svenska och slås upp i public/i18n-en.js.
+const LANG = /^en/i.test(String(process.env.APP_LANG || '').trim()) ? 'en' : 'sv';
+const EN = require('./public/i18n-en.js');
+const tr = (s) => (LANG === 'en' && typeof EN[s] === 'string' && EN[s]) || s;
 const HISTORY_CAP = 400;          // max sparade avbockningar per rutin
 const STATE_HISTORY_DAYS = 40;    // hur långt bak appen hämtar historik (CSV-exporten tar allt)
 const BACKUP_DAYS = 30;
@@ -137,10 +141,10 @@ const IP_WINDOW = 15 * 60e3, IP_MAX = 10, GLOBAL_WINDOW = 60 * 60e3, GLOBAL_MAX 
 function loginBlocked(ip) {
   const now = Date.now();
   globalFails = globalFails.filter((t) => now - t < GLOBAL_WINDOW);
-  if (globalFails.length >= GLOBAL_MAX) return 'Inloggningen är tillfälligt spärrad efter för många felaktiga försök. Försök igen om en stund.';
+  if (globalFails.length >= GLOBAL_MAX) return tr('Inloggningen är tillfälligt spärrad efter för många felaktiga försök. Försök igen om en stund.');
   const f = (ipFails.get(ip) || []).filter((t) => now - t < IP_WINDOW);
   if (f.length) ipFails.set(ip, f); else ipFails.delete(ip);
-  if (f.length >= IP_MAX) return 'För många felaktiga försök. Vänta 15 minuter och försök igen.';
+  if (f.length >= IP_MAX) return tr('För många felaktiga försök. Vänta 15 minuter och försök igen.');
   return null;
 }
 function loginFailed(ip) { const now = Date.now(); globalFails.push(now); ipFails.set(ip, [...(ipFails.get(ip) || []), now]); }
@@ -151,7 +155,7 @@ const FREQS = ['daily', 'weekly', 'monthly', 'once'];
 function cleanTask(b, old) {
   const t = { ...(old || { active: true }) };
   if ('title' in b) t.title = str(b.title, 80);
-  if ('zone' in b) t.zone = str(b.zone, 40) || 'Övrigt';
+  if ('zone' in b) t.zone = str(b.zone, 40) || tr('Övrigt');
   if ('freq' in b) { if (!FREQS.includes(b.freq)) throw new HttpError(400, 'Ogiltig frekvens.'); t.freq = b.freq; }
   if ('days' in b) t.days = [...new Set((Array.isArray(b.days) ? b.days : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))];
   if ('monthday' in b) t.monthday = Math.min(31, Math.max(1, parseInt(b.monthday, 10) || 1));
@@ -159,7 +163,7 @@ function cleanTask(b, old) {
   if ('how' in b) t.how = str(b.how, 2000);
   if ('gear' in b) t.gear = str(b.gear, 200);
   if ('active' in b) t.active = !!b.active;
-  t.zone = t.zone || 'Övrigt'; t.freq = t.freq || 'weekly'; t.days = t.days || []; t.monthday = t.monthday || 1; t.date = t.date || '';
+  t.zone = t.zone || tr('Övrigt'); t.freq = t.freq || 'weekly'; t.days = t.days || []; t.monthday = t.monthday || 1; t.date = t.date || '';
   if (!t.title) throw new HttpError(400, 'Rutinen behöver ett namn.');
   if (t.freq === 'weekly' && !t.days.length) throw new HttpError(400, 'Välj minst en veckodag.');
   if (t.freq === 'once' && !t.date) throw new HttpError(400, 'Välj ett datum.');
@@ -236,21 +240,21 @@ function csvExport() {
   const rows = [];
   for (const [id, h] of Object.entries(db.done)) for (const e of h) {
     const d = new Date(e.at), t = titles[id] || {};
-    rows.push([d, [localDay(d), clock(d), t.title || '(raderad rutin)', t.zone || '', e.by || '']]);
+    rows.push([d, [localDay(d), clock(d), t.title || tr('(raderad rutin)'), t.zone || '', e.by || '']]);
   }
   rows.sort((a, b) => b[0] - a[0]);
-  return toCsv([['Datum', 'Tid', 'Rutin', 'Zon', 'Utförd av'], ...rows.map((r) => r[1])]);
+  return toCsv([['Datum', 'Tid', 'Rutin', 'Zon', 'Utförd av'].map(tr), ...rows.map((r) => r[1])]);
 }
 function tempCsvExport() {
   const byId = Object.fromEntries(db.units.map((u) => [u.id, u]));
   const rows = [];
   for (const [id, h] of Object.entries(db.temps)) for (const e of h) {
     const d = new Date(e.at), u = byId[id] || {}, lim = typeof e.lim === 'number' ? e.lim : u.max;
-    rows.push([d, [localDay(d), clock(d), u.name || '(borttagen)', u.kind === 'frys' ? 'Frys' : 'Kyl', e.v, lim ?? '',
-      typeof lim === 'number' && e.v > lim ? 'Ja' : 'Nej', e.note || '', e.by || '']]);
+    rows.push([d, [localDay(d), clock(d), u.name || tr('(borttagen)'), tr(u.kind === 'frys' ? 'Frys' : 'Kyl'), e.v, lim ?? '',
+      tr(typeof lim === 'number' && e.v > lim ? 'Ja' : 'Nej'), e.note || '', e.by || '']]);
   }
   rows.sort((a, b) => b[0] - a[0]);
-  return toCsv([['Datum', 'Tid', 'Kyl/frys', 'Typ', 'Temperatur (°C)', 'Gräns (°C)', 'Över gränsen', 'Åtgärd', 'Kontrollerad av'], ...rows.map((r) => r[1])]);
+  return toCsv([['Datum', 'Tid', 'Kyl/frys', 'Typ', 'Temperatur (°C)', 'Gräns (°C)', 'Över gränsen', 'Åtgärd', 'Kontrollerad av'].map(tr), ...rows.map((r) => r[1])]);
 }
 
 // ---------- API ----------
@@ -538,8 +542,10 @@ function serveStatic(req, res, url) {
     const ext = path.extname(file);
     res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream',
       'Cache-Control': ['.woff2', '.png'].includes(ext) ? 'public, max-age=604800' : 'no-cache' });
-    if (ext === '.html') buf = buf.toString('utf8').replaceAll('__APP_NAME__', htmlEsc(APP_NAME)).replace('__BODY_CLASS__', BODY_CLASS);
-    else if (ext === '.webmanifest') buf = buf.toString('utf8').replaceAll('__APP_NAME__', JSON.stringify(APP_NAME).slice(1, -1));
+    if (ext === '.html') buf = buf.toString('utf8').replace(/\{\{([\s\S]*?)\}\}/g, (_, k) => tr(k)) // {{text}} = text som översätts
+      .replaceAll('__APP_NAME__', htmlEsc(APP_NAME)).replace('__BODY_CLASS__', BODY_CLASS).replace('__LANG__', LANG);
+    else if (ext === '.webmanifest') buf = buf.toString('utf8').replace(/\{\{([\s\S]*?)\}\}/g, (_, k) => JSON.stringify(tr(k)).slice(1, -1))
+      .replaceAll('__APP_NAME__', JSON.stringify(APP_NAME).slice(1, -1)).replace('__LANG__', LANG);
     res.end(buf);
   });
 }
@@ -559,12 +565,12 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error(e);
-    if (!res.headersSent) sendJson(res, status, { error: status === 500 ? 'Något gick fel på servern.' : e.message });
+    if (!res.headersSent) sendJson(res, status, { error: tr(status === 500 ? 'Något gick fel på servern.' : e.message) });
     else res.end();
   }
 });
 server.listen(PORT, () => {
-  console.log(`${APP_NAME} körs på port ${PORT} (data i ${DATA_DIR})${OFF.size ? ` – avstängt: ${[...OFF].join(', ')}` : ''}`);
+  console.log(`${APP_NAME} körs på port ${PORT} (data i ${DATA_DIR}, språk ${LANG})${OFF.size ? ` – avstängt: ${[...OFF].join(', ')}` : ''}`);
   if (NO_VOLUME) console.error('VARNING: ingen volym är kopplad till tjänsten i Railway. All data försvinner vid nästa omstart eller uppdatering. Lägg till en volym på tjänsten.');
 });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const c of clients) c.end(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });

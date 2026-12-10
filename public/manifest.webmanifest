@@ -1,8 +1,8 @@
 {
   "name": "__APP_NAME__",
   "short_name": "__APP_NAME__",
-  "description": "Städrutiner och specialstäd för köket.",
-  "lang": "sv",
+  "description": "{{Städrutiner och specialstäd för köket.}}",
+  "lang": "__LANG__",
   "start_url": "/#idag",
   "scope": "/",
   "display": "standalone",

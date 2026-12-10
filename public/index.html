@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="__LANG__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,35 +18,35 @@
 <body class="__BODY_CLASS__">
 <header class="top"><div class="tin">
   <div class="brand"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="18" rx="2.5"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14.5 9.5H17M14.5 15.5H17"/></svg>__APP_NAME__ <span class="ver">beta 0.1</span></div>
-  <div class="who" id="who" hidden><span>Inloggad:</span><b id="whoName"></b><button type="button" id="logout">Logga ut</button></div>
-  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#prep" data-v="prep" id="navPrep">Prep</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#temp" data-v="temp" id="navTemp" hidden>Temp</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
+  <div class="who" id="who" hidden><span>{{Inloggad:}}</span><b id="whoName"></b><button type="button" id="logout">{{Logga ut}}</button></div>
+  <nav aria-label="{{Vy}}" id="nav" hidden><a href="#idag" data-v="idag">{{Idag}}</a><a href="#prep" data-v="prep" id="navPrep">{{Prep}}</a><a href="#rutiner" data-v="rutiner">{{Rutiner}}</a><a href="#temp" data-v="temp" id="navTemp" hidden>{{Temp}}</a><a href="#admin" data-v="admin" id="navAdmin" hidden>{{Admin}}</a></nav>
 </div></header>
-<p id="warn" class="warnbar" role="alert" hidden><b>Datan sparas inte.</b> Ingen volym är kopplad till appen i Railway, så allt du lägger in försvinner vid nästa uppdatering eller omstart. Lägg till en volym på tjänsten i Railway.</p>
-<p id="status" class="status" role="status">Hämtar…</p>
+<p id="warn" class="warnbar" role="alert" hidden><b>{{Datan sparas inte.}}</b> {{Ingen volym är kopplad till appen i Railway, så allt du lägger in försvinner vid nästa uppdatering eller omstart. Lägg till en volym på tjänsten i Railway.}}</p>
+<p id="status" class="status" role="status">{{Hämtar…}}</p>
 
 <main id="v-login" class="wrap narrow" hidden>
-  <h1>Logga in</h1>
-  <p class="sub">Skriv din fyrsiffriga kod.</p>
+  <h1>{{Logga in}}</h1>
+  <p class="sub">{{Skriv din fyrsiffriga kod.}}</p>
   <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <p class="perr" id="perr" role="alert"></p>
   <div class="pad" id="pad">
     <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
     <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
     <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
-    <button type="button" class="fn" data-k="clear">Rensa</button><button type="button" data-k="0">0</button>
-    <button type="button" class="fn" data-k="del" aria-label="Radera siffra"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-5 6M12 9l5 6"/></svg></button>
+    <button type="button" class="fn" data-k="clear">{{Rensa}}</button><button type="button" data-k="0">0</button>
+    <button type="button" class="fn" data-k="del" aria-label="{{Radera siffra}}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-5 6M12 9l5 6"/></svg></button>
   </div>
-  <p class="sub center">Glömt koden? Fråga Joseph.</p>
+  <p class="sub center">{{Glömt koden? Fråga Joseph.}}</p>
 </main>
 
 <main id="v-setup" class="wrap narrow" hidden>
-  <h1>Välkommen till __APP_NAME__</h1>
-  <p class="sub">Appen är ny. Skapa ditt eget konto först – du blir admin och kan sedan lägga upp personalen och rutinerna.</p>
+  <h1>{{Välkommen till __APP_NAME__}}</h1>
+  <p class="sub">{{Appen är ny. Skapa ditt eget konto först – du blir admin och kan sedan lägga upp personalen och rutinerna.}}</p>
   <form id="setupForm" class="fm card">
-    <label>Ditt namn<input id="suName" required maxlength="40" autocomplete="name"></label>
-    <label>Din kod, 4 siffror<input id="suCode" required inputmode="numeric" maxlength="4" autocomplete="off" placeholder="T.ex. 4821"></label>
+    <label>{{Ditt namn}}<input id="suName" required maxlength="40" autocomplete="name"></label>
+    <label>{{Din kod, 4 siffror}}<input id="suCode" required inputmode="numeric" maxlength="4" autocomplete="off" placeholder="{{T.ex. 4821}}"></label>
     <p id="suErr" class="err" role="alert" hidden></p>
-    <div class="frow"><button class="btn pri">Skapa och logga in</button></div>
+    <div class="frow"><button class="btn pri">{{Skapa och logga in}}</button></div>
   </form>
 </main>
 
@@ -56,170 +56,171 @@
     <div><p id="msgText"></p><small id="msgAt"></small></div>
   </div>
   <a id="tNudge" class="tnudge" href="#temp" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 11v6"/></svg><span id="tNudgeT"></span></a>
-  <h1 id="iTitle">Idag</h1>
+  <h1 id="iTitle">{{Idag}}</h1>
   <p id="iSub" class="sub"></p>
   <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
   <ul id="todo" class="list"></ul>
   <div class="ibar">
-  <button id="allBtn" class="allbtn" type="button" aria-label="Bocka av alla dagens rutiner" title="Bocka av alla dagens rutiner" hidden><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5l4.5 4.5L15.5 7"/><path d="M11 16.5l.5.5L22 7"/></svg></button>
+  <button id="allBtn" class="allbtn" type="button" aria-label="{{Bocka av alla dagens rutiner}}" title="{{Bocka av alla dagens rutiner}}" hidden><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5l4.5 4.5L15.5 7"/><path d="M11 16.5l.5.5L22 7"/></svg></button>
     <form id="qForm" class="qadd" autocomplete="off">
-      <input id="qText" maxlength="80" placeholder="Ny uppgift för idag…" aria-label="Ny uppgift för idag">
-      <button class="btn pri">Lägg till</button>
+      <input id="qText" maxlength="80" placeholder="{{Ny uppgift för idag…}}" aria-label="{{Ny uppgift för idag}}">
+      <button class="btn pri">{{Lägg till}}</button>
     </form>
   </div>
-  <h2 id="dnH" hidden>Klart idag</h2>
+  <h2 id="dnH" hidden>{{Klart idag}}</h2>
   <ul id="doneList" class="list" hidden></ul>
-  <h2 id="upH" hidden>Kommande 7 dagar</h2>
+  <h2 id="upH" hidden>{{Kommande 7 dagar}}</h2>
   <ul id="up" class="list" hidden></ul>
 </main>
 
 <main id="v-prep" class="wrap" hidden>
-  <h1 id="pTitle">Prep</h1>
+  <h1 id="pTitle">{{Prep}}</h1>
   <p id="pSub" class="sub"></p>
-  <button id="pPick" class="btn pri pick" type="button" hidden>Välj prep från listan</button>
+  <button id="pPick" class="btn pri pick" type="button" hidden>{{Välj prep från listan}}</button>
   <form id="pForm" class="padd" autocomplete="off">
-    <input id="pText" maxlength="80" placeholder="Vad ska preppas? T.ex. Skär lök" aria-label="Vad ska preppas?">
-    <input id="pQty" maxlength="30" placeholder="Mängd" aria-label="Mängd (valfritt)">
-    <button class="btn pri" id="pAddBtn">Lägg till</button>
+    <input id="pText" maxlength="80" placeholder="{{Vad ska preppas? T.ex. Skär lök}}" aria-label="{{Vad ska preppas?}}">
+    <input id="pQty" maxlength="30" placeholder="{{Mängd}}" aria-label="{{Mängd (valfritt)}}">
+    <button class="btn pri" id="pAddBtn">{{Lägg till}}</button>
   </form>
-  <p id="pHint" class="note" hidden>Tips: lägg upp de vanligaste prepparna under Admin → Prep-listan, så kan alla välja dem härifrån.</p>
+  <p id="pHint" class="note" hidden>{{Tips: lägg upp de vanligaste prepparna under Admin → Prep-listan, så kan alla välja dem härifrån.}}</p>
   <ul id="plist" class="list"></ul>
-  <h2 id="pDoneH" hidden>Klart idag</h2>
+  <h2 id="pDoneH" hidden>{{Klart idag}}</h2>
   <ul id="pdone" class="list" hidden></ul>
 </main>
 
 <main id="v-rutiner" class="wrap" hidden>
-  <h1>Alla rutiner</h1>
-  <p class="sub">Tryck på en rutin för att se hur den ska göras.</p>
+  <h1>{{Alla rutiner}}</h1>
+  <p class="sub">{{Tryck på en rutin för att se hur den ska göras.}}</p>
   <div id="ref" class="refs"></div>
 </main>
 
 <main id="v-temp" class="wrap" hidden>
-  <h1 id="tTitle">Temperaturer</h1>
+  <h1 id="tTitle">{{Temperaturer}}</h1>
   <p id="tSub" class="sub"></p>
   <ul id="tlist" class="list tlist"></ul>
-  <h2 id="tlogH" hidden>Senaste mätningar</h2>
+  <h2 id="tlogH" hidden>{{Senaste mätningar}}</h2>
   <ol id="tlog" class="list log" hidden></ol>
 </main>
 
 <main id="v-admin" class="wrap wide" hidden>
-  <h1 id="adTitle">Admin</h1>
-  <p class="sub">Ändringar här syns direkt i allas telefoner.</p>
+  <h1 id="adTitle">{{Admin}}</h1>
+  <p class="sub">{{Ändringar här syns direkt i allas telefoner.}}</p>
   <div id="figs" class="figs"></div>
   <div class="dash">
     <section class="panel p-rut" aria-labelledby="hRut">
-      <div class="rowh"><h2 id="hRut">Rutiner</h2><div class="frow"><button id="impBtn" class="btn" type="button">Importera</button><button id="newBtn" class="btn pri" type="button">Ny rutin</button></div></div>
-      <div class="pb"><table class="stack"><thead><tr><th>Rutin</th><th>När</th><th>Senast</th><th class="num">Utfört 30 d</th><th></th></tr></thead><tbody id="tbody"></tbody></table></div>
+      <div class="rowh"><h2 id="hRut">{{Rutiner}}</h2><div class="frow"><button id="impBtn" class="btn" type="button">{{Importera}}</button><button id="newBtn" class="btn pri" type="button">{{Ny rutin}}</button></div></div>
+      <div class="pb"><table class="stack"><thead><tr><th>{{Rutin}}</th><th>{{När}}</th><th>{{Senast}}</th><th class="num">{{Utfört 30 d}}</th><th></th></tr></thead><tbody id="tbody"></tbody></table></div>
     </section>
     <section class="panel p-msg" aria-labelledby="hMsg">
-      <h2 id="hMsg">Meddelande till alla</h2>
+      <h2 id="hMsg">{{Meddelande till alla}}</h2>
       <form id="msgForm">
-        <textarea id="msgIn" rows="4" maxlength="500" placeholder="Visas överst i allas lista tills du tar bort det."></textarea>
-        <div class="frow"><button class="btn pri">Publicera</button><button type="button" id="msgClear" class="btn">Ta bort</button></div>
+        <textarea id="msgIn" rows="4" maxlength="500" placeholder="{{Visas överst i allas lista tills du tar bort det.}}"></textarea>
+        <div class="frow"><button class="btn pri">{{Publicera}}</button><button type="button" id="msgClear" class="btn">{{Ta bort}}</button></div>
       </form>
     </section>
     <section class="panel p-log" aria-labelledby="hLog">
-      <div class="rowh"><h2 id="hLog">Senast avbockat</h2><a class="btn" href="/api/export.csv" download>Ladda ner historik</a></div>
-      <p class="note">Hela historiken som en fil för Excel – bra underlag för egenkontrollen.</p>
+      <div class="rowh"><h2 id="hLog">{{Senast avbockat}}</h2><a class="btn" href="/api/export.csv" download>{{Ladda ner historik}}</a></div>
+      <p class="note">{{Hela historiken som en fil för Excel – bra underlag för egenkontrollen.}}</p>
       <div class="pb"><ol id="log" class="list log"></ol></div>
     </section>
     <section class="panel p-temp" aria-labelledby="hTemp">
-      <div class="rowh"><h2 id="hTemp">Kylar och frysar</h2><button id="newUnit" class="btn pri" type="button">Ny kyl/frys</button></div>
-      <p class="note">Mäts en gång om dagen under fliken Temp. <a href="/api/temps.csv" download>Ladda ner temperaturloggen</a> (för Excel).</p>
-      <div class="pb"><table class="stack"><thead><tr><th>Kyl/frys</th><th>Senast</th><th class="num">Kollad 30 d</th><th></th></tr></thead><tbody id="ubody"></tbody></table></div>
+      <div class="rowh"><h2 id="hTemp">{{Kylar och frysar}}</h2><button id="newUnit" class="btn pri" type="button">{{Ny kyl/frys}}</button></div>
+      <p class="note">{{Mäts en gång om dagen under fliken Temp.}} <a href="/api/temps.csv" download>{{Ladda ner temperaturloggen}}</a> {{(för Excel).}}</p>
+      <div class="pb"><table class="stack"><thead><tr><th>{{Kyl/frys}}</th><th>{{Senast}}</th><th class="num">{{Kollad 30 d}}</th><th></th></tr></thead><tbody id="ubody"></tbody></table></div>
     </section>
     <section class="panel p-prep" aria-labelledby="hPrep">
-      <div class="rowh"><h2 id="hPrep">Prep-listan</h2><button id="newPI" class="btn pri" type="button">Ny prep</button></div>
-      <p class="note">Det här kan personalen välja från under fliken Prep.</p>
-      <div class="pb"><table class="pitab"><thead><tr><th>Prep</th><th></th></tr></thead><tbody id="pibody"></tbody></table></div>
+      <div class="rowh"><h2 id="hPrep">{{Prep-listan}}</h2><button id="newPI" class="btn pri" type="button">{{Ny prep}}</button></div>
+      <p class="note">{{Det här kan personalen välja från under fliken Prep.}}</p>
+      <div class="pb"><table class="pitab"><thead><tr><th>{{Prep}}</th><th></th></tr></thead><tbody id="pibody"></tbody></table></div>
     </section>
     <section class="panel p-staff" aria-labelledby="hStaff">
-      <div class="rowh"><h2 id="hStaff">Personal</h2><button id="newStaff" class="btn pri" type="button">Ny person</button></div>
-      <p class="note">Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.</p>
-      <div class="pb"><table class="stack"><thead><tr><th>Namn</th><th class="num">Avbockat 30 d</th><th></th></tr></thead><tbody id="sbody"></tbody></table></div>
+      <div class="rowh"><h2 id="hStaff">{{Personal}}</h2><button id="newStaff" class="btn pri" type="button">{{Ny person}}</button></div>
+      <p class="note">{{Var och en loggar in med sin egen unika kod. Admin kan även ändra rutiner och personal.}}</p>
+      <div class="pb"><table class="stack"><thead><tr><th>{{Namn}}</th><th class="num">{{Avbockat 30 d}}</th><th></th></tr></thead><tbody id="sbody"></tbody></table></div>
     </section>
   </div>
 </main>
 
 <dialog id="dlg" aria-labelledby="fTitle">
   <form id="f" class="fm">
-    <h2 id="fTitle">Ny rutin</h2>
-    <label>Namn<input id="fName" required maxlength="80" placeholder="T.ex. Rengör fettfilter i köksfläkten"></label>
-    <label>Zon<input id="fZone" list="zoneList" maxlength="40" placeholder="T.ex. Kyl &amp; frys"></label>
+    <h2 id="fTitle">{{Ny rutin}}</h2>
+    <label>{{Namn}}<input id="fName" required maxlength="80" placeholder="{{T.ex. Rengör fettfilter i köksfläkten}}"></label>
+    <label>{{Zon}}<input id="fZone" list="zoneList" maxlength="40" placeholder="{{T.ex. Kyl &amp; frys}}"></label>
     <datalist id="zoneList"></datalist>
-    <label>Hur ofta<select id="fFreq"><option value="daily">Varje dag</option><option value="weekly">Vissa veckodagar</option><option value="monthly">En gång i månaden</option><option value="once">En gång (datum)</option></select></label>
-    <fieldset id="fDaysW"><legend>Veckodagar</legend><div id="fDays" class="days"></div></fieldset>
-    <label id="fMdW">Dag i månaden<input id="fMd" type="number" min="1" max="31" value="1" inputmode="numeric"></label>
-    <label id="fDateW">Datum<input id="fDate" type="date"></label>
-    <label>Så gör du<textarea id="fHow" rows="4" maxlength="2000" placeholder="Steg för steg, så alla gör likadant."></textarea></label>
-    <label>Medel och utrustning<input id="fGear" maxlength="200" placeholder="T.ex. Avfettning, skurborste"></label>
-    <label class="chk"><input id="fAct" type="checkbox" checked> Aktiv – visas i listan</label>
+    <label>{{Hur ofta}}<select id="fFreq"><option value="daily">{{Varje dag}}</option><option value="weekly">{{Vissa veckodagar}}</option><option value="monthly">{{En gång i månaden}}</option><option value="once">{{En gång (datum)}}</option></select></label>
+    <fieldset id="fDaysW"><legend>{{Veckodagar}}</legend><div id="fDays" class="days"></div></fieldset>
+    <label id="fMdW">{{Dag i månaden}}<input id="fMd" type="number" min="1" max="31" value="1" inputmode="numeric"></label>
+    <label id="fDateW">{{Datum}}<input id="fDate" type="date"></label>
+    <label>{{Så gör du}}<textarea id="fHow" rows="4" maxlength="2000" placeholder="{{Steg för steg, så alla gör likadant.}}"></textarea></label>
+    <label>{{Medel och utrustning}}<input id="fGear" maxlength="200" placeholder="{{T.ex. Avfettning, skurborste}}"></label>
+    <label class="chk"><input id="fAct" type="checkbox" checked> {{Aktiv – visas i listan}}</label>
     <p id="fErr" class="err" role="alert" hidden></p>
-    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="fCancel">Avbryt</button><button type="button" class="btn danger" id="fDel">Radera</button></div>
+    <div class="frow"><button class="btn pri">{{Spara}}</button><button type="button" class="btn" id="fCancel">{{Avbryt}}</button><button type="button" class="btn danger" id="fDel">{{Radera}}</button></div>
   </form>
 </dialog>
 <dialog id="sdlg" aria-labelledby="sTitle">
   <form id="sf" class="fm">
-    <h2 id="sTitle">Ny person</h2>
-    <label>Namn<input id="sName" required maxlength="40" autocomplete="off" placeholder="T.ex. Anna Svensson"></label>
-    <label><span id="sPinL">Kod, 4 siffror</span>
-      <span class="frow"><input id="sPin" inputmode="numeric" maxlength="4" autocomplete="off" class="code"><button type="button" class="btn" id="sRand">Slumpa</button></span></label>
-    <label>Roll<select id="sRole"><option value="staff">Personal – bockar av rutiner</option><option value="admin">Admin – kan även ändra rutiner och personal</option></select></label>
+    <h2 id="sTitle">{{Ny person}}</h2>
+    <label>{{Namn}}<input id="sName" required maxlength="40" autocomplete="off" placeholder="{{T.ex. Anna Svensson}}"></label>
+    <label><span id="sPinL">{{Kod, 4 siffror}}</span>
+      <span class="frow"><input id="sPin" inputmode="numeric" maxlength="4" autocomplete="off" class="code"><button type="button" class="btn" id="sRand">{{Slumpa}}</button></span></label>
+    <label>{{Roll}}<select id="sRole"><option value="staff">{{Personal – bockar av rutiner}}</option><option value="admin">{{Admin – kan även ändra rutiner och personal}}</option></select></label>
     <p id="sErr" class="err" role="alert" hidden></p>
-    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="sCancel">Avbryt</button><button type="button" class="btn danger" id="sDel">Ta bort</button></div>
+    <div class="frow"><button class="btn pri">{{Spara}}</button><button type="button" class="btn" id="sCancel">{{Avbryt}}</button><button type="button" class="btn danger" id="sDel">{{Ta bort}}</button></div>
   </form>
 </dialog>
 <dialog id="udlg" aria-labelledby="uTitle">
   <form id="uf" class="fm">
-    <h2 id="uTitle">Ny kyl/frys</h2>
-    <label>Namn<input id="uName" required maxlength="40" autocomplete="off" placeholder="T.ex. Kyl 1 eller Frys i förrådet"></label>
-    <label>Typ<select id="uKind"><option value="kyl">Kyl</option><option value="frys">Frys</option></select></label>
-    <label>Högsta tillåtna temperatur, °C<input id="uMax" type="number" step="0.5" min="-40" max="20" required></label>
-    <p class="note">Vanliga gränser: kyl högst +8 °C (strängare för t.ex. fisk och färs – följ förpackningen), frys högst −18 °C.</p>
+    <h2 id="uTitle">{{Ny kyl/frys}}</h2>
+    <label>{{Namn}}<input id="uName" required maxlength="40" autocomplete="off" placeholder="{{T.ex. Kyl 1 eller Frys i förrådet}}"></label>
+    <label>{{Typ}}<select id="uKind"><option value="kyl">{{Kyl}}</option><option value="frys">{{Frys}}</option></select></label>
+    <label>{{Högsta tillåtna temperatur, °C}}<input id="uMax" type="number" step="0.5" min="-40" max="20" required></label>
+    <p class="note">{{Vanliga gränser: kyl högst +8 °C (strängare för t.ex. fisk och färs – följ förpackningen), frys högst −18 °C.}}</p>
     <p id="uErr" class="err" role="alert" hidden></p>
-    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="uCancel">Avbryt</button><button type="button" class="btn danger" id="uDel">Ta bort</button></div>
+    <div class="frow"><button class="btn pri">{{Spara}}</button><button type="button" class="btn" id="uCancel">{{Avbryt}}</button><button type="button" class="btn danger" id="uDel">{{Ta bort}}</button></div>
   </form>
 </dialog>
 <dialog id="tdlg" aria-labelledby="tdTitle">
   <form id="tdf" class="fm">
-    <h2 id="tdTitle">Över gränsen</h2>
+    <h2 id="tdTitle">{{Över gränsen}}</h2>
     <p id="tdText" class="sub"></p>
-    <label>Åtgärd<textarea id="tdNote" rows="3" maxlength="300" placeholder="T.ex. Stängde dörren ordentligt, flyttade varorna till kylrummet. Mäter igen om en timme."></textarea></label>
+    <label>{{Åtgärd}}<textarea id="tdNote" rows="3" maxlength="300" placeholder="{{T.ex. Stängde dörren ordentligt, flyttade varorna till kylrummet. Mäter igen om en timme.}}"></textarea></label>
     <p id="tdErr" class="err" role="alert" hidden></p>
-    <div class="frow"><button class="btn pri">Spara åtgärd</button><button type="button" class="btn" id="tdLater">Senare</button><button type="button" class="btn danger" id="tdUndo">Fel värde – ta bort</button></div>
+    <div class="frow"><button class="btn pri">{{Spara åtgärd}}</button><button type="button" class="btn" id="tdLater">{{Senare}}</button><button type="button" class="btn danger" id="tdUndo">{{Fel värde – ta bort}}</button></div>
   </form>
 </dialog>
 <dialog id="pkdlg" aria-labelledby="pkTitle">
   <form id="pkf" class="fm">
-    <h2 id="pkTitle" tabindex="-1" autofocus>Välj prep</h2>
-    <input id="pkSearch" type="search" placeholder="Sök" aria-label="Sök i prep-listan" autocomplete="off">
+    <h2 id="pkTitle" tabindex="-1" autofocus>{{Välj prep}}</h2>
+    <input id="pkSearch" type="search" placeholder="{{Sök}}" aria-label="{{Sök i prep-listan}}" autocomplete="off">
     <div id="pkList" class="pk"></div>
-    <div class="frow"><button class="btn pri" id="pkAdd" disabled>Lägg till</button><button type="button" class="btn" id="pkCancel">Avbryt</button></div>
+    <div class="frow"><button class="btn pri" id="pkAdd" disabled>{{Lägg till}}</button><button type="button" class="btn" id="pkCancel">{{Avbryt}}</button></div>
   </form>
 </dialog>
 <dialog id="pidlg" aria-labelledby="piTitle">
   <form id="pif" class="fm">
-    <h2 id="piTitle">Ny prep</h2>
-    <label id="piNamesW">Namn – en per rad om du vill lägga till flera<textarea id="piNames" rows="5" maxlength="6000" placeholder="Skär lök&#10;Koka kycklingfond&#10;Picka persilja"></textarea></label>
-    <label id="piNameW">Namn<input id="piName" maxlength="60" autocomplete="off"></label>
-    <label>Kategori (valfritt)<input id="piCat" list="pcatList" maxlength="30" autocomplete="off" placeholder="T.ex. Grönsaker eller Såser"></label>
+    <h2 id="piTitle">{{Ny prep}}</h2>
+    <label id="piNamesW">{{Namn – en per rad om du vill lägga till flera}}<textarea id="piNames" rows="5" maxlength="6000" placeholder="{{Skär lök&#10;Koka kycklingfond&#10;Picka persilja}}"></textarea></label>
+    <label id="piNameW">{{Namn}}<input id="piName" maxlength="60" autocomplete="off"></label>
+    <label>{{Kategori (valfritt)}}<input id="piCat" list="pcatList" maxlength="30" autocomplete="off" placeholder="{{T.ex. Grönsaker eller Såser}}"></label>
     <datalist id="pcatList"></datalist>
-    <label>Standardmängd (valfritt)<input id="piQty" maxlength="30" autocomplete="off" placeholder="T.ex. 2 kg"></label>
+    <label>{{Standardmängd (valfritt)}}<input id="piQty" maxlength="30" autocomplete="off" placeholder="{{T.ex. 2 kg}}"></label>
     <p id="piErr" class="err" role="alert" hidden></p>
-    <div class="frow"><button class="btn pri">Spara</button><button type="button" class="btn" id="piCancel">Avbryt</button><button type="button" class="btn danger" id="piDel">Ta bort</button></div>
+    <div class="frow"><button class="btn pri">{{Spara}}</button><button type="button" class="btn" id="piCancel">{{Avbryt}}</button><button type="button" class="btn danger" id="piDel">{{Ta bort}}</button></div>
   </form>
 </dialog>
 <dialog id="idlg" aria-labelledby="iTitle">
   <form id="if" class="fm">
-    <h2 id="iTitle">Importera rutiner</h2>
-    <p class="note">Klistra in en veckolista: en veckodag per rubrik (Måndag, Tisdag …) med rutinerna under. Rader under <b>Specialstäd:</b> hamnar i zonen Specialstäd, övriga i Veckorutiner. Text inom parentes blir instruktion. Samma rutin på flera dagar blir en rutin.</p>
-    <textarea id="iText" rows="9" aria-label="Rutiner att importera" placeholder="Måndag:&#10;Tempa leverans.&#10;&#10;Specialstäd:&#10;Byt ut brödtorn.&#10;&#10;Tisdag:&#10;…"></textarea>
+    <h2 id="iTitle">{{Importera rutiner}}</h2>
+    <p class="note">{{Klistra in en veckolista: en veckodag per rubrik (Måndag, Tisdag …) med rutinerna under. Rader under}} <b>{{Specialstäd:}}</b> {{hamnar i zonen Specialstäd, övriga i Veckorutiner. Text inom parentes blir instruktion. Samma rutin på flera dagar blir en rutin.}}</p>
+    <textarea id="iText" rows="9" aria-label="{{Rutiner att importera}}" placeholder="{{Måndag:&#10;Tempa leverans.&#10;&#10;Specialstäd:&#10;Byt ut brödtorn.&#10;&#10;Tisdag:&#10;…}}"></textarea>
     <div id="iPrev" class="iprev" hidden></div>
     <p id="iErr" class="err" role="alert" hidden></p>
-    <div class="frow"><button class="btn pri" id="iGo" disabled>Importera</button><button type="button" class="btn" id="iCancel">Avbryt</button></div>
+    <div class="frow"><button class="btn pri" id="iGo" disabled>{{Importera}}</button><button type="button" class="btn" id="iCancel">{{Avbryt}}</button></div>
   </form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/i18n-en.js"></script>
 <script src="/parse-routines.js"></script>
 <script src="/app.js"></script>
 </body>
