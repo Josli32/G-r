@@ -23,6 +23,8 @@
     'Ingen volym är kopplad till appen i Railway, så allt du lägger in försvinner vid nästa uppdatering eller omstart. Lägg till en volym på tjänsten i Railway.':
       'No volume is attached to the app in Railway, so everything you add disappears at the next update or restart. Add a volume to the service in Railway.',
     'Hämtar…': 'Loading…',
+    'Kom ihåg:': 'Remember:',
+    'Ta bort variabeln ADMIN_RESET i Railway nu. Koden står där i klartext.': 'Remove the ADMIN_RESET variable in Railway now. The code is stored there in plain text.',
     'Logga in': 'Sign in',
     'Skriv din fyrsiffriga kod.': 'Enter your four-digit code.',
     'Rensa': 'Clear',

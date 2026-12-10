@@ -114,6 +114,16 @@ node server.js
 - Bara admin kan ändra rutiner, personal och meddelanden. Personal kan bara bocka av – och ångra sina egna avbockningar.
 - En fyrsiffrig kod är bekväm men inte stark. Appen är gjord för städrutiner, inte för känsliga uppgifter.
 
+## Glömt admin-koden?
+
+- **Inloggad någonstans, eller finns det en annan admin?** Gå till **Admin → Personal → Ändra** och sätt en ny kod.
+- **Utloggad överallt och enda admin?**
+  1. I Railway: tjänsten → **Variables** → lägg till `ADMIN_RESET` med namn och ny kod, till exempel `Joseph:4821`. Tryck **Deploy** om Railway frågar.
+  2. När appen har startat om loggar du in med den nya koden. Namnet matchas utan hänsyn till stora/små bokstäver. Finns inget konto med namnet skapas ett nytt admin-konto.
+  3. **Ta bort variabeln `ADMIN_RESET`** igen – koden står annars kvar i klartext i Railway. Admin visar en påminnelse så länge den finns.
+
+Samma namn och kod används bara en gång, så variabeln skriver inte över en kod du byter till senare. Under **Deploy Logs** i Railway står det om återställningen lyckades.
+
 ## Säkerhetskopior
 All data ligger i `/data/db.json` (eller `data/db.json` lokalt). Varje dag sparas en kopia i `/data/backups/` – de senaste 30 dagarna behålls. Ta gärna en egen kopia av `/data` ibland, eller ladda ner historiken från Admin.
 
@@ -131,6 +141,7 @@ All data ligger i `/data/db.json` (eller `data/db.json` lokalt). Varje dag spara
 | `APP_NAME` | `Gör` | Namnet som visas i appen, i fliken och på hemskärmen. |
 | `DISABLE` | – | Delar som ska vara avstängda, kommaseparerat: `temp` (temperaturer), `prep` (preplistan). |
 | `APP_LANG` | `sv` | `en` visar hela appen på engelska (texter, datum, felmeddelanden och historikfiler). Översättningarna finns i `public/i18n-en.js`. |
+| `ADMIN_RESET` | – | Ger en person en ny kod och gör hen till admin, t.ex. `Joseph:4821`. Används en gång – ta bort variabeln efteråt. |
 
 ## Filer
 ```

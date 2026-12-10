@@ -29,7 +29,7 @@ const sv = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), LOCALE);
 const CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const VIEWS = ['login', 'setup', 'idag', 'prep', 'rutiner', 'temp', 'admin'];
 
-let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, prep = [], prepItems = [], me = null, noVolume = false, setupMode = false, ready = false;
+let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, prep = [], prepItems = [], me = null, noVolume = false, resetVar = false, setupMode = false, ready = false;
 let editing = null, editingS = null, editingU = null, editingPI = null, fixing = null, pin = '', pinBusy = false, delArmed = false;
 const fresh = new Set(), busy = new Set(), openSet = new Set(), reopen = new Set();
 const isAdmin = () => me?.role === 'admin';
@@ -61,7 +61,7 @@ async function load() {
   loading = true;
   try {
     const s = await api('GET', '/api/state');
-    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; units = s.units || []; temps = s.temps || {}; prep = s.prep || []; prepItems = s.prepItems || []; noVolume = !!s.noVolume;
+    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; units = s.units || []; temps = s.temps || {}; prep = s.prep || []; prepItems = s.prepItems || []; noVolume = !!s.noVolume; resetVar = !!s.resetVar;
     setStatus(''); render(); route();
   } catch (e) { if (e.status !== 401) setStatus(e.message); }
   finally { loading = false; if (again) { again = false; load(); } }
@@ -79,7 +79,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 setInterval(() => { if (!document.hidden && me) load(); }, 60000);
 
 function signedOut(msg) {
-  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; units = []; temps = {}; prep = []; prepItems = []; noVolume = false; pin = '';
+  me = null; unlisten(); tasks = []; done = {}; staff = []; board = null; units = []; temps = {}; prep = []; prepItems = []; noVolume = false; resetVar = false; pin = '';
   for (const d of [$('#dlg'), $('#sdlg'), $('#udlg'), $('#tdlg'), $('#pkdlg'), $('#pidlg'), $('#idlg')]) if (d.open) d.close();
   render(); route(); if (msg) toast(msg);
 }
@@ -337,7 +337,7 @@ function renderUnitsAdmin() {
 
 function render() {
   if (me) { renderIdag(); renderNudge(); renderPrep(); renderRutiner(); renderTemp(); if (isAdmin()) { renderUnitsAdmin(); renderPrepItemsAdmin(); } renderAdmin(); }
-  $('#warn').hidden = !(me && isAdmin() && noVolume);
+  $('#warn').hidden = !(me && isAdmin() && noVolume); $('#warnReset').hidden = !(me && isAdmin() && resetVar);
   $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#navTemp').hidden = !FEAT.temp || !(units.length || isAdmin()); $('#navPrep').hidden = !FEAT.prep; $('#nav').hidden = !me;
 }
 function route() {

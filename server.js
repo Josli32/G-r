@@ -224,7 +224,8 @@ function stateFor(user) {
   return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, board: db.board,
     units: FEATURES.temp ? units : [], temps: FEATURES.temp ? temps : {},
     prep: FEATURES.prep ? prep : [], prepItems: FEATURES.prep ? prepItems : [], now: new Date().toISOString(),
-    ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}) };
+    ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}),
+    ...(ADMIN_RESET && user.role === 'admin' ? { resetVar: true } : {}) };
 }
 
 const csvCell = (v) => {
@@ -569,6 +570,26 @@ const server = http.createServer(async (req, res) => {
     else res.end();
   }
 });
+// ---------- Återställ admin-kod (ADMIN_RESET=Namn:1234) ----------
+// För den som är utloggad överallt och har glömt sin kod. Sätts som variabel i Railway och används en gång per värde:
+// personen får koden och blir admin (finns inget konto med namnet skapas ett). Ta sedan bort variabeln.
+const ADMIN_RESET = String(process.env.ADMIN_RESET || '').trim();
+function adminReset() {
+  if (!ADMIN_RESET) return;
+  const m = ADMIN_RESET.match(/^(.*?)[\s:=]+(\d{4})$/), name = m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+  if (!m || !name) { console.error('ADMIN_RESET har fel format. Skriv till exempel: Joseph:4821'); return; }
+  const fp = crypto.createHash('sha256').update(`${SECRET}|${name.toLowerCase()}|${m[2]}`).digest('hex'); // samma namn och kod används bara en gång
+  if (db.adminReset === fp) { console.log('ADMIN_RESET är redan använd. Ta bort variabeln ADMIN_RESET i Railway.'); return; }
+  const hash = codeHash(m[2]), user = db.staff.find((u) => u.name.toLowerCase() === name.toLowerCase());
+  const other = db.staff.find((u) => u.codeHash === hash && u !== user);
+  if (other) { console.error(`ADMIN_RESET: koden används redan av ${other.name}. Välj en annan kod.`); return; }
+  if (user) { user.codeHash = hash; user.role = 'admin'; }
+  else db.staff.push({ id: newId(), name, role: 'admin', codeHash: hash, created: new Date().toISOString() });
+  db.adminReset = fp; persist();
+  console.log(`ADMIN_RESET: ${user ? user.name : name} har fått den nya koden och är admin${user ? '' : ' (nytt konto)'}. Ta nu bort variabeln ADMIN_RESET i Railway.`);
+}
+adminReset();
+
 server.listen(PORT, () => {
   console.log(`${APP_NAME} körs på port ${PORT} (data i ${DATA_DIR}, språk ${LANG})${OFF.size ? ` – avstängt: ${[...OFF].join(', ')}` : ''}`);
   if (NO_VOLUME) console.error('VARNING: ingen volym är kopplad till tjänsten i Railway. All data försvinner vid nästa omstart eller uppdatering. Lägg till en volym på tjänsten.');

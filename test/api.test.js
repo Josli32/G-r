@@ -346,6 +346,58 @@ test('en kopia för service: eget namn, utan temp och prep (APP_NAME, DISABLE)',
   } finally { p.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('glömd admin-kod: ADMIN_RESET ger ny kod en gång', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gor-reset-'));
+  const run = async (env, fn) => {
+    const port = await freePort(), url = `http://127.0.0.1:${port}`;
+    const p = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, ADMIN_RESET: '', ...env }, stdio: 'ignore' });
+    try {
+      for (let i = 0; i < 50; i++) { try { if ((await fetch(url + '/healthz')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+      let cookie = '';
+      const call = async (method, u, body) => {
+        const r = await fetch(url + u, { method, headers: { 'X-KS': '1', 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+        const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+        let json = null; try { json = await r.json(); } catch {} return { status: r.status, json };
+      };
+      await fn(call);
+    } finally { await new Promise((r) => { p.once('exit', r); p.kill(); }); }
+  };
+  const login = (call, code) => call('POST', '/api/login', { code }).then((r) => r.status);
+  try {
+    await run({}, async (call) => {
+      assert.equal((await call('POST', '/api/setup', { name: 'Joseph Andersson', code: '1357' })).status, 200);
+      const me = (await call('GET', '/api/me')).json.me;
+      assert.equal((await call('POST', '/api/staff', { name: 'Lina', code: '2468', role: 'staff' })).status, 200);
+      assert.equal((await call('PUT', `/api/staff/${me.id}`, { role: 'admin' })).status, 200);
+    });
+    await run({ ADMIN_RESET: 'joseph  andersson : 4821' }, async (call) => {
+      assert.equal(await login(call, '1357'), 401, 'den gamla koden gäller inte längre');
+      assert.equal(await login(call, '4821'), 200, 'den nya koden fungerar');
+      const st = (await call('GET', '/api/state')).json;
+      assert.equal(st.me.role, 'admin'); assert.equal(st.resetVar, true, 'admin påminns om att ta bort variabeln');
+      assert.equal((await call('PUT', `/api/staff/${st.me.id}`, { code: '9753' })).status, 200, 'byter kod i appen');
+    });
+    await run({ ADMIN_RESET: 'Joseph Andersson:4821' }, async (call) => {
+      assert.equal(await login(call, '9753'), 200, 'samma värde används inte igen');
+    });
+    await run({ ADMIN_RESET: 'Lina:1111' }, async (call) => {
+      assert.equal(await login(call, '1111'), 200);
+      assert.equal((await call('GET', '/api/me')).json.me.role, 'admin', 'personal blir admin');
+    });
+    await run({ ADMIN_RESET: 'Ny Chef=1111' }, async (call) => {
+      assert.equal(await login(call, '1111'), 200, 'koden används redan av Lina – inget nytt konto');
+      assert.equal((await call('GET', '/api/me')).json.me.name, 'Lina');
+    });
+    await run({ ADMIN_RESET: 'Ny Chef 2222' }, async (call) => {
+      assert.equal(await login(call, '2222'), 200, 'okänt namn ger ett nytt admin-konto');
+      assert.deepEqual([(await call('GET', '/api/me')).json.me.name, (await call('GET', '/api/me')).json.me.role], ['Ny Chef', 'admin']);
+    });
+    await run({ ADMIN_RESET: 'bara text' }, async (call) => {
+      assert.equal(await login(call, '2222'), 200, 'fel format ändrar ingenting');
+    });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('inloggningen spärras efter för många felaktiga försök', async () => {
   const c = client(), ip = { 'X-Forwarded-For': '203.0.113.9' };
   for (let i = 0; i < 10; i++) assert.equal((await c('POST', '/api/login', { code: String(9000 + i) }, ip)).status, 401);
