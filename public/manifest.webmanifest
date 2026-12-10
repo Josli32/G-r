@@ -1,6 +1,6 @@
 {
-  "name": "Gör",
-  "short_name": "Gör",
+  "name": "__APP_NAME__",
+  "short_name": "__APP_NAME__",
   "description": "Städrutiner och specialstäd för köket.",
   "lang": "sv",
   "start_url": "/#idag",

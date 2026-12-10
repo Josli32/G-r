@@ -35,6 +35,19 @@ Railway bygger appen direkt från GitHub med repots `Dockerfile`.
 
 Ha bara **en** instans av tjänsten (inga replicas) – datan ligger på en volym som bara en instans kan använda.
 
+## En kopia för service (eller fler appar)
+
+Samma kod kan köras som flera helt separata appar – till exempel en för köket och en för servicepersonalen. Varje app har egen personal, egna koder, egna rutiner och egen data. Uppdateringar av koden går ut till alla på en gång.
+
+1. I samma Railway-projekt: **+ Create → GitHub Repo** och välj det här repot igen. Det blir en ny tjänst bredvid den gamla.
+2. Lägg till en **egen volym** på den nya tjänsten (högerklicka i projektvyn → **Volume**, koppla till den nya tjänsten, sökväg `/data`).
+3. **Variables** på den nya tjänsten:
+   - `PORT` = `3000`
+   - `APP_NAME` = `Gör Service` (namnet som visas i appen)
+   - `DISABLE` = `temp,prep` (stänger av fliken Temp och preplistan)
+4. **Settings → Networking → Generate Domain**, port **3000**. Tryck **Deploy** om Railway visar ändringar som väntar.
+5. Öppna den nya adressen direkt och skapa admin-kontot.
+
 ## Uppdateringar
 
 - **Rutiner, personal och meddelanden** ändrar du när som helst under Admin i appen. Det syns direkt – ingen uppdatering behövs.
@@ -114,6 +127,8 @@ All data ligger i `/data/db.json` (eller `data/db.json` lokalt). Varje dag spara
 | `SESSION_DAYS` | `180` | Hur länge man förblir inloggad. |
 | `SECRET` | slumpas och sparas i `data/secret.key` | Nyckel för kodhashning. Byts den måste alla få nya koder. |
 | `COOKIE_SECURE` | automatiskt | Sätt `1` för att alltid kräva HTTPS för inloggningskakan. |
+| `APP_NAME` | `Gör` | Namnet som visas i appen, i fliken och på hemskärmen. |
+| `DISABLE` | – | Delar som ska vara avstängda, kommaseparerat: `temp` (temperaturer), `prep` (preplistan). |
 
 ## Filer
 ```

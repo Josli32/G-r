@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Gör beta 0.1</title>
+<title>__APP_NAME__ beta 0.1</title>
 <meta name="theme-color" content="#1a1f24">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Gör">
+<meta name="apple-mobile-web-app-title" content="__APP_NAME__">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -15,11 +15,11 @@
 <link rel="preload" href="/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 </head>
-<body>
+<body class="__BODY_CLASS__">
 <header class="top"><div class="tin">
-  <div class="brand"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="18" rx="2.5"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14.5 9.5H17M14.5 15.5H17"/></svg>Gör <span class="ver">beta 0.1</span></div>
+  <div class="brand"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="18" rx="2.5"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14.5 9.5H17M14.5 15.5H17"/></svg>__APP_NAME__ <span class="ver">beta 0.1</span></div>
   <div class="who" id="who" hidden><span>Inloggad:</span><b id="whoName"></b><button type="button" id="logout">Logga ut</button></div>
-  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#prep" data-v="prep">Prep</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#temp" data-v="temp" id="navTemp" hidden>Temp</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
+  <nav aria-label="Vy" id="nav" hidden><a href="#idag" data-v="idag">Idag</a><a href="#prep" data-v="prep" id="navPrep">Prep</a><a href="#rutiner" data-v="rutiner">Rutiner</a><a href="#temp" data-v="temp" id="navTemp" hidden>Temp</a><a href="#admin" data-v="admin" id="navAdmin" hidden>Admin</a></nav>
 </div></header>
 <p id="warn" class="warnbar" role="alert" hidden><b>Datan sparas inte.</b> Ingen volym är kopplad till appen i Railway, så allt du lägger in försvinner vid nästa uppdatering eller omstart. Lägg till en volym på tjänsten i Railway.</p>
 <p id="status" class="status" role="status">Hämtar…</p>
@@ -40,7 +40,7 @@
 </main>
 
 <main id="v-setup" class="wrap narrow" hidden>
-  <h1>Välkommen till Gör</h1>
+  <h1>Välkommen till __APP_NAME__</h1>
   <p class="sub">Appen är ny. Skapa ditt eget konto först – du blir admin och kan sedan lägga upp personalen och rutinerna.</p>
   <form id="setupForm" class="fm card">
     <label>Ditt namn<input id="suName" required maxlength="40" autocomplete="name"></label>

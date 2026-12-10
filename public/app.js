@@ -25,6 +25,7 @@ let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, pre
 let editing = null, editingS = null, editingU = null, editingPI = null, fixing = null, pin = '', pinBusy = false, delArmed = false;
 const fresh = new Set(), busy = new Set(), openSet = new Set(), reopen = new Set();
 const isAdmin = () => me?.role === 'admin';
+const FEAT = { temp: !document.body.classList.contains('no-temp'), prep: !document.body.classList.contains('no-prep') }; // sätts av servern (DISABLE)
 const nameOf = (e) => staff.find((s) => s.id === e?.sid)?.name || e?.by || '';
 
 // ---------- Server ----------
@@ -326,12 +327,12 @@ function renderUnitsAdmin() {
 function render() {
   if (me) { renderIdag(); renderNudge(); renderPrep(); renderRutiner(); renderTemp(); if (isAdmin()) { renderUnitsAdmin(); renderPrepItemsAdmin(); } renderAdmin(); }
   $('#warn').hidden = !(me && isAdmin() && noVolume);
-  $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#navTemp').hidden = !(units.length || isAdmin()); $('#nav').hidden = !me;
+  $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#navTemp').hidden = !FEAT.temp || !(units.length || isAdmin()); $('#navPrep').hidden = !FEAT.prep; $('#nav').hidden = !me;
 }
 function route() {
   if (!ready) { for (const k of VIEWS) $('#v-' + k).hidden = true; return; }
   let v = location.hash.slice(1);
-  if (!['idag', 'prep', 'rutiner', 'temp', 'admin'].includes(v)) v = 'idag';
+  if (!['idag', 'prep', 'rutiner', 'temp', 'admin'].includes(v) || (v === 'temp' && !FEAT.temp) || (v === 'prep' && !FEAT.prep)) v = 'idag';
   if (!me) v = setupMode ? 'setup' : 'login';
   else if (v === 'admin' && !isAdmin()) v = 'idag';
   for (const k of VIEWS) $('#v-' + k).hidden = k !== v;

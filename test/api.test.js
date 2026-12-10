@@ -309,6 +309,43 @@ test('på Railway: datan hamnar på volymen, och admin varnas om volym saknas', 
   }
 });
 
+test('en kopia för service: eget namn, utan temp och prep (APP_NAME, DISABLE)', async () => {
+  // Standardappen: namnet Gör och alla delar på
+  let html = await (await fetch(base + '/')).text();
+  assert.match(html, /<title>Gör beta 0\.1<\/title>/); assert.match(html, /<body class="">/);
+  assert.match(await (await fetch(base + '/manifest.webmanifest')).text(), /"name": "Gör"/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gor-service-'));
+  const port = await freePort(), url = `http://127.0.0.1:${port}`;
+  const p = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],
+    { env: { ...process.env, PORT: String(port), DATA_DIR: dir, APP_NAME: 'Gör <Service>', DISABLE: 'Temp, prep' }, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 50; i++) { try { if ((await fetch(url + '/healthz')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+    html = await (await fetch(url + '/')).text();
+    assert.match(html, /<title>Gör &lt;Service&gt; beta 0\.1<\/title>/, 'namnet escapas');
+    assert.match(html, /<body class="no-temp no-prep">/);
+    assert.match(html, /Välkommen till Gör &lt;Service&gt;/);
+    assert.equal(html.includes('__APP_NAME__'), false);
+    const man = JSON.parse(await (await fetch(url + '/manifest.webmanifest')).text());
+    assert.equal(man.short_name, 'Gör <Service>');
+
+    let cookie = '';
+    const call = async (method, u, body) => {
+      const r = await fetch(url + u, { method, headers: { 'X-KS': '1', 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+      let json = null; try { json = await r.json(); } catch {} return { status: r.status, json };
+    };
+    assert.equal((await call('POST', '/api/setup', { name: 'Joseph', code: '1357' })).status, 200);
+    assert.equal((await call('POST', '/api/units', { name: 'Kyl 1', kind: 'kyl' })).status, 404, 'temp avstängt');
+    assert.equal((await call('GET', '/api/temps.csv')).status, 404);
+    assert.equal((await call('POST', '/api/prep', { text: 'Lök' })).status, 404, 'prep avstängt');
+    assert.equal((await call('POST', '/api/prep-items', { name: 'Lök' })).status, 404);
+    assert.equal((await call('POST', '/api/tasks', { title: 'Torka menyer', zone: 'Matsal', freq: 'daily' })).status, 200, 'rutiner fungerar');
+    const st = (await call('GET', '/api/state')).json;
+    assert.deepEqual([st.units, st.temps, st.prep, st.prepItems, st.tasks.length], [[], {}, [], [], 1]);
+  } finally { p.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('inloggningen spärras efter för många felaktiga försök', async () => {
   const c = client(), ip = { 'X-Forwarded-For': '203.0.113.9' };
   for (let i = 0; i < 10; i++) assert.equal((await c('POST', '/api/login', { code: String(9000 + i) }, ip)).status, 401);

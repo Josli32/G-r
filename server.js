@@ -15,6 +15,12 @@ const NO_VOLUME = ON_RAILWAY && !VOLUME; // allt försvinner vid nästa omstart 
 const DATA_DIR = path.resolve(VOLUME || process.env.DATA_DIR || path.join(__dirname, 'data'));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_DAYS = Number(process.env.SESSION_DAYS) || 180;
+// Samma kod kan köras som flera appar, t.ex. en för köket och en för service:
+//   APP_NAME=Gör Service   – namnet som visas i appen
+//   DISABLE=temp,prep      – delar som är avstängda (temp = temperaturer, prep = preplistan)
+const APP_NAME = String(process.env.APP_NAME || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Gör';
+const OFF = new Set(String(process.env.DISABLE || '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
+const FEATURES = { temp: !OFF.has('temp'), prep: !OFF.has('prep') };
 const HISTORY_CAP = 400;          // max sparade avbockningar per rutin
 const STATE_HISTORY_DAYS = 40;    // hur långt bak appen hämtar historik (CSV-exporten tar allt)
 const BACKUP_DAYS = 30;
@@ -211,7 +217,9 @@ function stateFor(user) {
   }
   const prep = db.prep.filter((x) => !x.deletedAt && !doneBeforeToday(x));
   const prepItems = db.prepItems.filter((x) => !x.deletedAt);
-  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, units, temps, prep, prepItems, board: db.board, now: new Date().toISOString(),
+  return { me: publicUser(user), staff: db.staff.map(publicUser), tasks, done, board: db.board,
+    units: FEATURES.temp ? units : [], temps: FEATURES.temp ? temps : {},
+    prep: FEATURES.prep ? prep : [], prepItems: FEATURES.prep ? prepItems : [], now: new Date().toISOString(),
     ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}) };
 }
 
@@ -249,6 +257,7 @@ function tempCsvExport() {
 async function api(req, res, url) {
   const method = req.method, p = url.pathname;
   if (method !== 'GET' && req.headers['x-ks'] !== '1') throw new HttpError(403, 'Otillåten förfrågan.');
+  if ((!FEATURES.temp && /^\/api\/(units|temps)\b/.test(p)) || (!FEATURES.prep && /^\/api\/prep\b/.test(p))) throw new HttpError(404, 'Den delen är avstängd i den här appen.');
 
   if (p === '/api/me' && method === 'GET') {
     const a = currentUser(req);
@@ -517,6 +526,8 @@ async function api(req, res, url) {
 // ---------- Statiska filer ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+const htmlEsc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BODY_CLASS = [!FEATURES.temp && 'no-temp', !FEATURES.prep && 'no-prep'].filter(Boolean).join(' ');
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';
@@ -527,6 +538,8 @@ function serveStatic(req, res, url) {
     const ext = path.extname(file);
     res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream',
       'Cache-Control': ['.woff2', '.png'].includes(ext) ? 'public, max-age=604800' : 'no-cache' });
+    if (ext === '.html') buf = buf.toString('utf8').replaceAll('__APP_NAME__', htmlEsc(APP_NAME)).replace('__BODY_CLASS__', BODY_CLASS);
+    else if (ext === '.webmanifest') buf = buf.toString('utf8').replaceAll('__APP_NAME__', JSON.stringify(APP_NAME).slice(1, -1));
     res.end(buf);
   });
 }
@@ -551,7 +564,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.listen(PORT, () => {
-  console.log(`Gör körs på port ${PORT} (data i ${DATA_DIR})`);
+  console.log(`${APP_NAME} körs på port ${PORT} (data i ${DATA_DIR})${OFF.size ? ` – avstängt: ${[...OFF].join(', ')}` : ''}`);
   if (NO_VOLUME) console.error('VARNING: ingen volym är kopplad till tjänsten i Railway. All data försvinner vid nästa omstart eller uppdatering. Lägg till en volym på tjänsten.');
 });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const c of clients) c.end(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
