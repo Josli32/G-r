@@ -51,6 +51,9 @@ nav a[aria-current=page]{background:#f1f4f6;color:#13171b}
 .msg svg{color:var(--blue);flex:none;margin-top:2px}
 .msg p{margin:0;font-size:19px;font-weight:500;white-space:pre-line;overflow-wrap:anywhere}
 .msg small{display:block;color:var(--mut);font-size:14px}
+.pushcard{background:var(--paper);box-shadow:0 1px 2px #0000000f,0 8px 22px -14px #0005}
+.pushcard p{font-size:17px;font-weight:500;margin-bottom:10px}
+.panel .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--mut)}.panel .chk input{flex:none;accent-color:var(--blue)}
 .list,.card{list-style:none;margin:0 0 30px;padding:0;background:var(--paper);border-radius:12px;box-shadow:0 1px 2px #0000000f,0 8px 22px -14px #0005;overflow:hidden}
 .card{margin-top:22px}
 .it{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 6px;padding:6px 12px 6px 6px;border-bottom:1px solid var(--line)}

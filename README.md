@@ -114,6 +114,18 @@ node server.js
 - Bara admin kan ändra rutiner, personal och meddelanden. Personal kan bara bocka av – och ångra sina egna avbockningar.
 - En fyrsiffrig kod är bekväm men inte stark. Appen är gjord för städrutiner, inte för känsliga uppgifter.
 
+## Notiser
+
+Admin kan skicka ett meddelande som en notis till allas telefoner – den syns även när appen är stängd.
+
+- **Personalen slår på notiser** i rutan som visas överst under *Idag* (**Slå på notiser**). Telefonen frågar om lov, och en testnotis kommer direkt.
+- **iPhone:** fungerar från iOS 16.4, och bara när appen ligger på hemskärmen och öppnas därifrån (Safari → Dela → *Lägg till på hemskärmen*). Appen visar en påminnelse om det.
+- **Android/dator:** fungerar i Chrome, Edge, Firefox och Samsung Internet, direkt i webbläsaren eller som installerad app.
+- **Skicka:** under **Admin → Meddelande till alla**, med *Skicka även som notis* ikryssat. Där syns också hur många som har notiser på. Notisen går till alla utom dig själv.
+- Den som loggar ut slutar få notiser på den telefonen.
+
+Notiserna går via telefonens egen push-tjänst (Google, Apple, Mozilla eller Microsoft), krypterade så att bara telefonen kan läsa dem. Inga konton eller nycklar behövs – appen skapar egna (`data/vapid.json`). Försvinner den filen måste alla slå på notiser igen.
+
 ## Glömt admin-koden?
 
 - **Inloggad någonstans, eller finns det en annan admin?** Gå till **Admin → Personal → Ändra** och sätt en ny kod.
@@ -146,7 +158,7 @@ All data ligger i `/data/db.json` (eller `data/db.json` lokalt). Varje dag spara
 ## Filer
 ```
 server.js        Servern (API, inloggning, live-uppdateringar, lagring)
-public/          Appen som visas i webbläsaren
+public/          Appen som visas i webbläsaren (sw.js tar emot notiser)
 test/            Automatiska tester (npm test)
 Dockerfile       För Railway, andra molntjänster och egen server
 .github/         Kör testerna automatiskt vid varje ändring (GitHub Actions)

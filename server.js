@@ -48,7 +48,7 @@ const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const newId = () => crypto.randomBytes(6).toString('base64url');
 
 // ---------- Databas (en JSON-fil) ----------
-const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, units: [], temps: {}, prep: [], prepItems: [], board: { text: '', at: null, by: '' }, sessions: {} });
+const emptyDb = () => ({ version: 1, staff: [], tasks: [], done: {}, units: [], temps: {}, prep: [], prepItems: [], pushSubs: [], board: { text: '', at: null, by: '' }, sessions: {} });
 let db;
 try { db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
 catch (e) {
@@ -225,7 +225,8 @@ function stateFor(user) {
     units: FEATURES.temp ? units : [], temps: FEATURES.temp ? temps : {},
     prep: FEATURES.prep ? prep : [], prepItems: FEATURES.prep ? prepItems : [], now: new Date().toISOString(),
     ...(NO_VOLUME && user.role === 'admin' ? { noVolume: true } : {}),
-    ...(ADMIN_RESET && user.role === 'admin' ? { resetVar: true } : {}) };
+    ...(ADMIN_RESET && user.role === 'admin' ? { resetVar: true } : {}),
+    ...(user.role === 'admin' ? { pushPeople: pushPeople(user.id) } : {}) };
 }
 
 const csvCell = (v) => {
@@ -257,6 +258,64 @@ function tempCsvExport() {
   rows.sort((a, b) => b[0] - a[0]);
   return toCsv([['Datum', 'Tid', 'Kyl/frys', 'Typ', 'Temperatur (°C)', 'Gräns (°C)', 'Över gränsen', 'Åtgärd', 'Kontrollerad av'].map(tr), ...rows.map((r) => r[1])]);
 }
+
+// ---------- Notiser (Web Push, RFC 8291/8292) – utan externa beroenden ----------
+// Appen har egna VAPID-nycklar (data/vapid.json). Webbläsaren ger en adress hos sin push-tjänst (Google, Apple,
+// Mozilla, Microsoft); dit skickar vi ett krypterat meddelande som bara den telefonen kan läsa.
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const unb64u = (s) => Buffer.from(String(s || ''), 'base64url');
+const VAPID = (() => {
+  const f = path.join(DATA_DIR, 'vapid.json');
+  try { const v = JSON.parse(fs.readFileSync(f, 'utf8')); if (v.publicKey && v.privateJwk) return v; } catch {}
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pub = publicKey.export({ format: 'jwk' });
+  const v = { publicKey: b64u(Buffer.concat([Buffer.from([4]), unb64u(pub.x), unb64u(pub.y)])), privateJwk: privateKey.export({ format: 'jwk' }) };
+  fs.writeFileSync(f, JSON.stringify(v), { mode: 0o600 });
+  return v;
+})();
+const VAPID_KEY = crypto.createPrivateKey({ key: VAPID.privateJwk, format: 'jwk' });
+const PUSH_HOSTS = /(^|\.)(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/i;
+function pushEndpointOk(u) {
+  try {
+    const x = new URL(u);
+    if (process.env.PUSH_TEST_ENDPOINTS === '1' && x.protocol === 'http:' && x.hostname === '127.0.0.1') return true; // bara för testerna
+    return x.protocol === 'https:' && PUSH_HOSTS.test(x.hostname);
+  } catch { return false; }
+}
+function vapidHeader(endpoint) {
+  const h = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const c = b64u(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: db.pushSubject || 'mailto:push@example.invalid' }));
+  const sig = crypto.sign('sha256', Buffer.from(`${h}.${c}`), { key: VAPID_KEY, dsaEncoding: 'ieee-p1363' });
+  return `vapid t=${h}.${c}.${b64u(sig)}, k=${VAPID.publicKey}`;
+}
+function encryptPush(sub, text) { // aes128gcm enligt RFC 8291
+  const uaPublic = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+  const ecdh = crypto.createECDH('prime256v1'), asPublic = ecdh.generateKeys(), shared = ecdh.computeSecret(uaPublic);
+  const salt = crypto.randomBytes(16);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, auth, Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]), 32));
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const c = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const body = Buffer.concat([c.update(Buffer.concat([Buffer.from(text), Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const head = Buffer.alloc(21); salt.copy(head); head.writeUInt32BE(4096, 16); head[20] = asPublic.length;
+  return Buffer.concat([head, asPublic, body]);
+}
+async function pushOne(sub, msg) {
+  const res = await fetch(sub.endpoint, { method: 'POST', signal: AbortSignal.timeout(10000),
+    headers: { TTL: '86400', Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: vapidHeader(sub.endpoint) },
+    body: encryptPush(sub, JSON.stringify(msg)) });
+  const text = await res.text().catch(() => '');
+  if (res.status === 404 || res.status === 410) return 'gone'; // telefonen har stängt av notiser eller tagit bort appen
+  if (!res.ok) { console.error(`Notis misslyckades (${res.status}, ${new URL(sub.endpoint).host}): ${text.slice(0, 200)}`); return 'fail'; }
+  return 'ok';
+}
+async function pushMany(subs, msg) {
+  const results = await Promise.all(subs.map((s) => pushOne(s, msg).catch((e) => { console.error('Notis misslyckades:', e.message); return 'fail'; })));
+  const gone = new Set(subs.filter((_, i) => results[i] === 'gone').map((s) => s.endpoint));
+  if (gone.size) { db.pushSubs = db.pushSubs.filter((s) => !gone.has(s.endpoint)); commit(); }
+  return { sent: results.filter((r) => r === 'ok').length, failed: results.filter((r) => r === 'fail').length };
+}
+const pushPeople = (exceptSid) => new Set(db.pushSubs.filter((s) => s.sid !== exceptSid).map((s) => s.sid)).size;
 
 // ---------- API ----------
 async function api(req, res, url) {
@@ -394,7 +453,7 @@ async function api(req, res, url) {
     const admins = db.staff.filter((x) => x.role === 'admin');
     if (method === 'DELETE') {
       if (u.role === 'admin' && admins.length === 1) throw new HttpError(400, 'Det måste finnas minst en admin.');
-      db.staff = db.staff.filter((x) => x !== u); dropSessions(u.id);
+      db.staff = db.staff.filter((x) => x !== u); dropSessions(u.id); db.pushSubs = db.pushSubs.filter((s) => s.sid !== u.id);
     } else {
       const b = await readJson(req);
       const name = 'name' in b ? str(b.name, 40) : u.name, role = 'role' in b ? (b.role === 'admin' ? 'admin' : 'staff') : u.role;
@@ -517,7 +576,34 @@ async function api(req, res, url) {
     needAdmin();
     const b = await readJson(req);
     db.board = { text: str(b.text, 500), at: new Date().toISOString(), by: me.name };
+    commit();
+    let push = null; // skicka även som notis till alla andra som har slagit på notiser
+    if (b.notify && db.board.text) push = await pushMany(db.pushSubs.filter((s) => s.sid !== me.id), { title: APP_NAME, body: `${me.name}: ${db.board.text}`, tag: 'board', url: '/#idag' });
+    return sendJson(res, 200, { ok: true, push });
+  }
+
+  // Notiser
+  if (p === '/api/push/key' && method === 'GET') return sendJson(res, 200, { key: VAPID.publicKey });
+  if (p === '/api/push/subscribe' && method === 'POST') {
+    const b = await readJson(req), endpoint = String(b.endpoint || ''), p256dh = String(b.keys?.p256dh || ''), auth = String(b.keys?.auth || '');
+    if (endpoint.length > 1000 || !pushEndpointOk(endpoint) || unb64u(p256dh).length !== 65 || unb64u(auth).length !== 16) throw new HttpError(400, 'Notiser stöds inte i den här webbläsaren.');
+    db.pushSubs = db.pushSubs.filter((s) => s.endpoint !== endpoint);
+    db.pushSubs.push({ endpoint, keys: { p256dh, auth }, sid: me.id, created: new Date().toISOString() });
+    const mine = db.pushSubs.filter((s) => s.sid === me.id);
+    if (mine.length > 10) db.pushSubs = db.pushSubs.filter((s) => s !== mine[0]);
+    if (db.pushSubs.length > 500) db.pushSubs.splice(0, db.pushSubs.length - 500);
+    const host = String(req.headers.host || '');
+    if (/^[\w.-]+(:\d+)?$/.test(host)) db.pushSubject = `${isHttps(req) ? 'https' : 'http'}://${host}`; // kontaktadress till push-tjänsterna = appens adress
     commit(); return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/push/unsubscribe' && method === 'POST') {
+    const endpoint = String((await readJson(req)).endpoint || '');
+    db.pushSubs = db.pushSubs.filter((s) => !(s.endpoint === endpoint && s.sid === me.id));
+    commit(); return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/push/test' && method === 'POST') {
+    const r = await pushMany(db.pushSubs.filter((s) => s.sid === me.id), { title: APP_NAME, body: tr('Notiser är påslagna. Så här ser de ut.'), tag: 'test', url: '/#idag' });
+    return sendJson(res, 200, r);
   }
   if (p === '/api/export.csv' && method === 'GET') {
     needAdmin();

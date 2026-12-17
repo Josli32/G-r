@@ -29,7 +29,7 @@ const sv = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), LOCALE);
 const CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const VIEWS = ['login', 'setup', 'idag', 'prep', 'rutiner', 'temp', 'admin'];
 
-let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, prep = [], prepItems = [], me = null, noVolume = false, resetVar = false, setupMode = false, ready = false;
+let tasks = [], done = {}, staff = [], board = null, units = [], temps = {}, prep = [], prepItems = [], me = null, noVolume = false, resetVar = false, pushPeople = 0, setupMode = false, ready = false;
 let editing = null, editingS = null, editingU = null, editingPI = null, fixing = null, pin = '', pinBusy = false, delArmed = false;
 const fresh = new Set(), busy = new Set(), openSet = new Set(), reopen = new Set();
 const isAdmin = () => me?.role === 'admin';
@@ -61,7 +61,7 @@ async function load() {
   loading = true;
   try {
     const s = await api('GET', '/api/state');
-    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; units = s.units || []; temps = s.temps || {}; prep = s.prep || []; prepItems = s.prepItems || []; noVolume = !!s.noVolume; resetVar = !!s.resetVar;
+    me = s.me; staff = s.staff || []; tasks = s.tasks || []; done = s.done || {}; board = s.board || null; units = s.units || []; temps = s.temps || {}; prep = s.prep || []; prepItems = s.prepItems || []; noVolume = !!s.noVolume; resetVar = !!s.resetVar; pushPeople = s.pushPeople || 0;
     setStatus(''); render(); route();
   } catch (e) { if (e.status !== 401) setStatus(e.message); }
   finally { loading = false; if (again) { again = false; load(); } }
@@ -337,6 +337,7 @@ function renderUnitsAdmin() {
 
 function render() {
   if (me) { renderIdag(); renderNudge(); renderPrep(); renderRutiner(); renderTemp(); if (isAdmin()) { renderUnitsAdmin(); renderPrepItemsAdmin(); } renderAdmin(); }
+  renderPush();
   $('#warn').hidden = !(me && isAdmin() && noVolume); $('#warnReset').hidden = !(me && isAdmin() && resetVar);
   $('#who').hidden = !me; $('#whoName').textContent = me?.name || ''; $('#navAdmin').hidden = !isAdmin(); $('#navTemp').hidden = !FEAT.temp || !(units.length || isAdmin()); $('#navPrep').hidden = !FEAT.prep; $('#nav').hidden = !me;
 }
@@ -373,7 +374,7 @@ async function submitPin() {
     const r = await api('POST', '/api/login', { code: pin });
     me = r.me; setupMode = false;
     if (location.hash !== '#idag') history.replaceState(null, '', '#idag');
-    await load(); listen(); toast(tr('Inloggad som {n}', { n: me.name }));
+    await load(); listen(); syncPush(); toast(tr('Inloggad som {n}', { n: me.name }));
   } catch (e) {
     const d = $('#dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad');
     $('#perr').textContent = e.message;
@@ -388,11 +389,15 @@ $('#setupForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     const r = await api('POST', '/api/setup', { name: $('#suName').value, code: $('#suCode').value.trim() });
-    me = r.me; setupMode = false; await load(); listen();
+    me = r.me; setupMode = false; await load(); listen(); syncPush();
     location.hash = '#admin'; toast(tr('Klart! Lägg nu upp personalen.'));
   } catch (err) { $('#suErr').textContent = err.message; $('#suErr').hidden = false; }
 });
-$('#logout').onclick = async () => { try { await api('POST', '/api/logout'); } catch {} signedOut(tr('Du är utloggad')); };
+$('#logout').onclick = async () => {
+  try { const sub = await swReg?.pushManager.getSubscription(); if (sub) await api('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint }); } catch {}
+  try { await api('POST', '/api/logout'); } catch {}
+  signedOut(tr('Du är utloggad'));
+};
 
 // ---------- Avbockning ----------
 async function markDone(id) {
@@ -546,7 +551,11 @@ $('#sDel').onclick = async () => {
 $('#msgIn').addEventListener('input', (e) => { e.target.dataset.dirty = '1'; });
 $('#msgForm').addEventListener('submit', async (e) => {
   e.preventDefault(); const text = $('#msgIn').value.trim();
-  if (await act('PUT', '/api/board', { text }, tr(text ? 'Meddelandet visas nu för alla' : 'Meddelandet är borttaget'))) delete $('#msgIn').dataset.dirty;
+  const notify = !!text && $('#msgPush').checked;
+  const r = await act('PUT', '/api/board', { text, notify });
+  if (!r) return;
+  delete $('#msgIn').dataset.dirty;
+  toast(!text ? tr('Meddelandet är borttaget') : tr('Meddelandet visas nu för alla') + (r.push?.sent ? ' · ' + trn(r.push.sent, 'skickat som notis till {n} enhet', 'skickat som notis till {n} enheter') : ''), undefined, undefined, 6000);
 });
 $('#msgClear').onclick = async () => {
   $('#msgIn').value = '';
@@ -745,6 +754,58 @@ $('#uDel').onclick = async () => {
     toast(tr('”{n}” är borttagen', { n: u.name }), tr('Ångra'), () => act('POST', `/api/units/${encodeURIComponent(id)}/restore`, undefined, tr('Kylen/frysen är tillbaka')));
 };
 
+// ---------- Notiser ----------
+// Fungerar i Chrome/Edge/Firefox/Samsung och i Safari på iPhone (iOS 16.4+) när appen ligger på hemskärmen.
+const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let swReg = null, pushState = 'na'; // na | install | ask | denied | on
+const keyBytes = (k) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)), (c) => c.charCodeAt(0));
+const sameKey = (sub, key) => { const a = sub?.options?.applicationServerKey; return !a || btoa(String.fromCharCode(...new Uint8Array(a))) === btoa(String.fromCharCode(...keyBytes(key))); };
+async function initPush() {
+  if (!PUSH_OK) { pushState = IOS && !STANDALONE ? 'install' : 'na'; return; }
+  try { swReg = await navigator.serviceWorker.register('/sw.js'); } catch { pushState = 'na'; return; }
+  pushState = Notification.permission === 'denied' ? 'denied' : Notification.permission === 'granted' ? 'on' : 'ask';
+}
+async function getSub(create) { // hämtar telefonens prenumeration – skapar en om det behövs (kräver att notiser är tillåtna)
+  await navigator.serviceWorker.ready;
+  const { key } = await api('GET', '/api/push/key');
+  let sub = await swReg.pushManager.getSubscription();
+  if (sub && !sameKey(sub, key)) { await sub.unsubscribe(); sub = null; }
+  if (!sub && create) sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+  return sub;
+}
+async function syncPush() { // koppla den här telefonen till den som är inloggad
+  if (!me || !swReg || Notification.permission !== 'granted') return;
+  try { const sub = await getSub(true); if (sub) { await api('POST', '/api/push/subscribe', sub.toJSON()); pushState = 'on'; } } catch { pushState = 'ask'; }
+  renderPush();
+}
+async function enablePush() {
+  if (pushState === 'install' || pushState === 'denied') { localStorage.setItem('pushSeen-' + pushState, '1'); renderPush(); return; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { pushState = perm === 'denied' ? 'denied' : 'ask'; renderPush(); return; }
+    const sub = await getSub(true);
+    await api('POST', '/api/push/subscribe', sub.toJSON());
+    pushState = 'on'; renderPush(); toast(tr('Notiser är påslagna'));
+    api('POST', '/api/push/test').catch(() => {});
+  } catch (e) { if (e.status !== 401) toast(tr('Det gick inte att slå på notiser: {e}', { e: e.message || e.name })); }
+}
+function renderPush() {
+  const show = me && (pushState === 'ask' || pushState === 'install' || pushState === 'denied') && !localStorage.getItem('pushSeen-' + pushState);
+  $('#pushCard').hidden = !show;
+  if (show) {
+    $('#pushText').textContent = pushState === 'ask' ? tr('Få en notis i telefonen när det kommer ett nytt meddelande.')
+      : pushState === 'install' ? tr('Vill du få notiser? Lägg appen på hemskärmen (Dela → Lägg till på hemskärmen) och öppna den därifrån.')
+      : tr('Notiser är avstängda för appen. Du kan slå på dem i telefonens inställningar.');
+    $('#pushOn').hidden = pushState !== 'ask'; $('#pushLater').textContent = pushState === 'ask' ? tr('Inte nu') : tr('OK');
+  }
+  $('#msgPushL').textContent = !pushPeople ? tr('Skicka även som notis (ingen har slagit på notiser än)')
+    : trn(pushPeople, 'Skicka även som notis ({n} person har notiser på)', 'Skicka även som notis ({n} personer har notiser på)');
+}
+$('#pushOn').onclick = enablePush;
+$('#pushLater').onclick = () => { localStorage.setItem('pushSeen-' + pushState, '1'); renderPush(); };
+
 // ---------- Gemensamma händelser ----------
 document.addEventListener('toggle', (e) => { const k = e.target.dataset?.o; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
 document.addEventListener('click', (e) => {
@@ -769,6 +830,7 @@ setInterval(() => { const k = ymd(today()); if (k !== dayKey) { dayKey = k; rend
   try { const r = await api('GET', '/api/me'); me = r.me; setupMode = r.setup; setStatus(''); }
   catch (e) { setStatus(e.message); }
   ready = true;
-  if (me) { await load(); listen(); } else { render(); route(); }
+  await initPush();
+  if (me) { await load(); listen(); syncPush(); } else { render(); route(); }
 })();
 })();

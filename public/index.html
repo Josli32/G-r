@@ -56,6 +56,7 @@
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l6 4V6L7 10H4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></svg>
     <div><p id="msgText"></p><small id="msgAt"></small></div>
   </div>
+  <div id="pushCard" class="msg pushcard" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><div><p id="pushText"></p><div class="frow"><button type="button" class="btn pri" id="pushOn">{{Slå på notiser}}</button><button type="button" class="btn" id="pushLater">{{Inte nu}}</button></div></div></div>
   <a id="tNudge" class="tnudge" href="#temp" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 11v6"/></svg><span id="tNudgeT"></span></a>
   <h1 id="iTitle">{{Idag}}</h1>
   <p id="iSub" class="sub"></p>
@@ -116,6 +117,7 @@
       <h2 id="hMsg">{{Meddelande till alla}}</h2>
       <form id="msgForm">
         <textarea id="msgIn" rows="4" maxlength="500" placeholder="{{Visas överst i allas lista tills du tar bort det.}}"></textarea>
+        <label class="chk"><input id="msgPush" type="checkbox" checked> <span id="msgPushL">{{Skicka även som notis}}</span></label>
         <div class="frow"><button class="btn pri">{{Publicera}}</button><button type="button" id="msgClear" class="btn">{{Ta bort}}</button></div>
       </form>
     </section>
